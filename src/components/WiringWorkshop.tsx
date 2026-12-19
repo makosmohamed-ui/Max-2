@@ -195,17 +195,20 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
   // Re-evaluate circuit & timers/motors periodically when running
   useEffect(() => {
+    const isMobile = window.matchMedia('(max-width: 768px)').matches;
+    const clockStep = isMobile ? 200 : 80;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setWs((prev) => {
         if (!prev.run) return prev;
-        const nextSim = runWorkshopSim(prev, 0.08);
+        const nextSim = runWorkshopSim(prev, clockStep / 1000);
         const hasMotor = Object.values(nextSim.out).some((o) => o.run);
         return {
           ...nextSim,
           a: hasMotor ? (prev.a + 27) % 360 : prev.a,
         };
       });
-    }, 80);
+    }, clockStep);
     return () => window.clearInterval(id);
   }, []);
 

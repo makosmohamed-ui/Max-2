@@ -238,11 +238,15 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     [clearPendingTap, fitView],
   );
 
-  // Simulation physics & 80ms clock loop (identical to MaxPower-v41)
+  // 200ms mobile clock / 80ms desktop clock for stable low-powered devices
   useEffect(() => {
+    const isMobile = window.matchMedia('(max-width: 768px)').matches;
+    const clockStep = isMobile ? 200 : 80;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setSim((prev) => {
-        const dt = prev.paused ? 0 : 80;
+        if (prev.paused) return prev;
+        const dt = prev.paused ? 0 : clockStep;
         const next: SimState = {
           ...prev,
           iv: { ...prev.iv, P: { ...prev.iv.P } },
@@ -285,7 +289,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         }
         return next;
       });
-    }, 80);
+    }, clockStep);
     return () => window.clearInterval(id);
   }, []);
 
