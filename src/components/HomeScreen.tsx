@@ -102,9 +102,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
                   01
                 </span>
                 <img
-                  src={`${import.meta.env.BASE_URL}assets/aistudio/IMG_3481_964af6c5.jpeg`}
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/IMG_3481-thumb.webp`}
+                  width={44}
+                  height={44}
                   alt=""
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   className="h-11 w-11 shrink-0 rounded-md border border-slate-700/80 object-cover object-center"
                 />
                 <div className="min-w-0">
@@ -216,9 +219,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
                 {/* Real Factory Panel Visual */}
                 <div className="relative min-h-[240px] border-t border-slate-800 bg-[#0d1422] lg:border-t-0 lg:border-r lg:border-slate-800">
                   <img
-                    src={`${import.meta.env.BASE_URL}assets/aistudio/IMG_3481_964af6c5.jpeg`}
+                    src={`${import.meta.env.BASE_URL}assets/aistudio/IMG_3481-preview.webp`}
                     alt="اللوحة الكهربائية الفعلية لخط كارسول koosha"
                     referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover object-center lg:absolute lg:inset-0"
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b111e] via-[#0b111e]/25 to-transparent" />
