@@ -38,8 +38,6 @@
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-  contain: layout style paint;
-  will-change: contents;
 }
 
 .sim-svg text {

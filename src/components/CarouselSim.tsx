@@ -193,11 +193,6 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     timer: number | null;
   }>({ moved: 0, key: null, held: false, timer: null });
   const pendingTapRef = useRef<{ key: string; timer: number } | null>(null);
-  const panFrameRef = useRef<number | null>(null);
-  const panThrottleRef = useRef<number | null>(null);
-  const panUpdateRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-  const svgPatchFrameRef = useRef<number | null>(null);
-  const pendingSvgContentRef = useRef<string | null>(null);
   const simRef = useRef(sim);
   simRef.current = sim;
 
@@ -215,21 +210,6 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   }, []);
 
   useEffect(() => () => clearPendingTap(), [clearPendingTap]);
-  useEffect(
-    () => () => {
-      if (panFrameRef.current !== null) {
-        window.cancelAnimationFrame(panFrameRef.current);
-      }
-      if (panThrottleRef.current !== null) {
-        window.clearTimeout(panThrottleRef.current);
-        panThrottleRef.current = null;
-      }
-      if (svgPatchFrameRef.current !== null) {
-        window.cancelAnimationFrame(svgPatchFrameRef.current);
-      }
-    },
-    [],
-  );
 
   useEffect(() => {
     industrialAudio.setEnabled(soundOn);
@@ -261,7 +241,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   // 200ms mobile clock / 80ms desktop clock for stable low-powered devices
   useEffect(() => {
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
-    const clockStep = isMobile ? 500 : 80;
+    const clockStep = isMobile ? 200 : 80;
     const id = window.setInterval(() => {
       if (document.hidden) return;
       setSim((prev) => {
@@ -772,27 +752,16 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       const pt = new DOMPoint(cx ?? rect.x + rect.width / 2, cy ?? rect.y + rect.height / 2).matrixTransform(
         ctm.inverse(),
       );
-      const vb = el.viewBox.baseVal;
-      const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, vb.width * factor));
-      const ratio = w / vb.width;
-      const x = pt.x - (pt.x - vb.x) * ratio;
-      const y = pt.y - (pt.y - vb.y) * ratio;
-      const h = vb.height * ratio;
-      el.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
-      panUpdateRef.current = { x, y, w, h };
-      if (panFrameRef.current === null && panThrottleRef.current === null) {
-        panFrameRef.current = window.requestAnimationFrame(() => {
-          panFrameRef.current = null;
-          const pending = panUpdateRef.current;
-          if (pending) {
-            panUpdateRef.current = null;
-            setCam(pending);
-          }
-        });
-        panThrottleRef.current = window.setTimeout(() => {
-          panThrottleRef.current = null;
-        }, 80);
-      }
+      setCam((prev) => {
+        const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, prev.w * factor));
+        const ratio = w / prev.w;
+        return {
+          x: pt.x - (pt.x - prev.x) * ratio,
+          y: pt.y - (pt.y - prev.y) * ratio,
+          w,
+          h: prev.h * ratio,
+        };
+      });
     },
     [],
   );
@@ -880,23 +849,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   }, [sim, derived, cam.w, diagnostic]);
 
   useLayoutEffect(() => {
-    if (!svgRef.current) return;
-    const isMobile = window.matchMedia('(max-width: 768px)').matches;
-    if (!isMobile) {
+    if (svgRef.current) {
       patchSvg(svgRef.current, svgContent);
-      return;
-    }
-
-    pendingSvgContentRef.current = svgContent;
-    if (svgPatchFrameRef.current === null) {
-      svgPatchFrameRef.current = window.requestAnimationFrame(() => {
-        svgPatchFrameRef.current = null;
-        const pending = pendingSvgContentRef.current;
-        pendingSvgContentRef.current = null;
-        if (pending && svgRef.current) {
-          patchSvg(svgRef.current, pending);
-        }
-      });
     }
   }, [svgContent]);
 
@@ -1198,27 +1152,11 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 const ctm = svgRef.current?.getScreenCTM();
                 if (ctm && ctm.a !== 0) {
                   const k = 1 / ctm.a;
-                  const el = svgRef.current;
-                  const vb = el?.viewBox.baseVal;
-                  if (el && vb) {
-                    const nextX = vb.x - (n.x - p.x) * k;
-                    const nextY = vb.y - (n.y - p.y) * k;
-                    el.setAttribute('viewBox', `${nextX} ${nextY} ${vb.width} ${vb.height}`);
-                    panUpdateRef.current = { x: nextX, y: nextY, w: vb.width, h: vb.height };
-                    if (panFrameRef.current === null && panThrottleRef.current === null) {
-                      panFrameRef.current = window.requestAnimationFrame(() => {
-                        panFrameRef.current = null;
-                        const pending = panUpdateRef.current;
-                        if (pending) {
-                          panUpdateRef.current = null;
-                          setCam(pending);
-                        }
-                      });
-                      panThrottleRef.current = window.setTimeout(() => {
-                        panThrottleRef.current = null;
-                      }, 80);
-                    }
-                  }
+                  setCam((prev) => ({
+                    ...prev,
+                    x: prev.x - (n.x - p.x) * k,
+                    y: prev.y - (n.y - p.y) * k,
+                  }));
                 }
               }
             }
