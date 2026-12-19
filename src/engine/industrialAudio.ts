@@ -1,0 +1,455 @@
+// Lightweight Web Audio API synthesizer for subtle industrial panel sound effects.
+// Zero external audio assets; safely unlocks on the first user gesture.
+
+class IndustrialAudioEngine {
+  private ctx: AudioContext | null = null;
+  private enabled = true;
+  private noiseBuf: AudioBuffer | null = null;
+  private buzzerTimer: number | null = null;
+  private buzzerActive = false;
+  private lastRelayAt = 0;
+
+  // Continuous induction motor + VFD inverter hum state
+  private motorMasterGain: GainNode | null = null;
+  private motorOscMain: OscillatorNode | null = null;
+  private motorOscSub: OscillatorNode | null = null;
+  private motorOscVfd: OscillatorNode | null = null;
+  private motorFilter: BiquadFilterNode | null = null;
+  private motorFanSource: AudioBufferSourceNode | null = null;
+  private motorFanFilter: BiquadFilterNode | null = null;
+  private motorFanGain: GainNode | null = null;
+  private motorActive = false;
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (!on) {
+      this.stopBuzzer();
+      this.stopMotor();
+    }
+  }
+
+  isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  unlock(): void {
+    if (!this.enabled) return;
+    try {
+      const ctx = this.ensureContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+    } catch {
+      // Ignore audio errors in restricted environments
+    }
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return null;
+      this.ctx = new Ctor();
+    }
+    return this.ctx;
+  }
+
+  private getReadyContext(): AudioContext | null {
+    if (!this.enabled) return null;
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+      return null;
+    }
+    return ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuf && this.noiseBuf.sampleRate === ctx.sampleRate) {
+      return this.noiseBuf;
+    }
+    const len = Math.floor(ctx.sampleRate * 0.5);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuf = buf;
+    return buf;
+  }
+
+  private playFilteredNoise(
+    ctx: AudioContext,
+    startTime: number,
+    duration: number,
+    freq: number,
+    q: number,
+    gainPeak: number,
+  ): void {
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq, startTime);
+    filter.Q.setValueAtTime(q, startTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, startTime + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(startTime);
+    src.stop(startTime + duration + 0.01);
+  }
+
+  private ensureMotorNodes(ctx: AudioContext): void {
+    if (this.motorMasterGain) return;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    // Main stator hum (sawtooth smoothed by lowpass for warm mechanical gearbox rumble)
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, ctx.currentTime);
+    lp.Q.setValueAtTime(1.4, ctx.currentTime);
+
+    const oscMain = ctx.createOscillator();
+    oscMain.type = 'sawtooth';
+    oscMain.frequency.setValueAtTime(60, ctx.currentTime);
+    const mainGain = ctx.createGain();
+    mainGain.gain.setValueAtTime(0.45, ctx.currentTime);
+    oscMain.connect(mainGain);
+    mainGain.connect(lp);
+
+    // Sub-harmonic body (gearbox + frame resonance)
+    const oscSub = ctx.createOscillator();
+    oscSub.type = 'triangle';
+    oscSub.frequency.setValueAtTime(30, ctx.currentTime);
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.55, ctx.currentTime);
+    oscSub.connect(subGain);
+    subGain.connect(lp);
+
+    // Subtle VFD inverter carrier hum
+    const oscVfd = ctx.createOscillator();
+    oscVfd.type = 'sine';
+    oscVfd.frequency.setValueAtTime(420, ctx.currentTime);
+    const vfdGain = ctx.createGain();
+    vfdGain.gain.setValueAtTime(0.08, ctx.currentTime);
+    oscVfd.connect(vfdGain);
+    vfdGain.connect(master);
+
+    // Soft cooling fan air swoosh
+    const fanSrc = ctx.createBufferSource();
+    fanSrc.buffer = this.getNoiseBuffer(ctx);
+    fanSrc.loop = true;
+    const fanFilter = ctx.createBiquadFilter();
+    fanFilter.type = 'bandpass';
+    fanFilter.frequency.setValueAtTime(420, ctx.currentTime);
+    fanFilter.Q.setValueAtTime(0.9, ctx.currentTime);
+    const fanGain = ctx.createGain();
+    fanGain.gain.setValueAtTime(0.18, ctx.currentTime);
+    fanSrc.connect(fanFilter);
+    fanFilter.connect(fanGain);
+    fanGain.connect(master);
+
+    lp.connect(master);
+    master.connect(ctx.destination);
+
+    oscMain.start();
+    oscSub.start();
+    oscVfd.start();
+    fanSrc.start();
+
+    this.motorMasterGain = master;
+    this.motorOscMain = oscMain;
+    this.motorOscSub = oscSub;
+    this.motorOscVfd = oscVfd;
+    this.motorFilter = lp;
+    this.motorFanSource = fanSrc;
+    this.motorFanFilter = fanFilter;
+    this.motorFanGain = fanGain;
+  }
+
+  // Smoothly tracks inverter frequency (Hz) to produce realistic motor hum & fan swoosh
+  setMotorHz(hz: number, paused = false): void {
+    try {
+      const clamped = Math.max(0, Math.min(60, hz));
+      if (!this.enabled || paused || clamped <= 0.3) {
+        if (this.motorActive) this.stopMotor();
+        return;
+      }
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+
+      this.ensureMotorNodes(ctx);
+      if (
+        !this.motorMasterGain ||
+        !this.motorOscMain ||
+        !this.motorOscSub ||
+        !this.motorOscVfd ||
+        !this.motorFilter ||
+        !this.motorFanFilter ||
+        !this.motorFanGain
+      ) {
+        return;
+      }
+
+      const now = ctx.currentTime;
+      const ratio = clamped / 50; // 0..1.2
+      const baseFreq = 42 + clamped * 2.15; // ~43Hz crawl up to ~150Hz at 50Hz
+      const targetGain = Math.min(0.068, 0.018 + ratio * 0.042);
+
+      this.motorActive = true;
+      this.motorOscMain.frequency.setTargetAtTime(baseFreq, now, 0.09);
+      this.motorOscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.09);
+      this.motorOscVfd.frequency.setTargetAtTime(340 + clamped * 15, now, 0.1);
+      this.motorFilter.frequency.setTargetAtTime(160 + ratio * 280, now, 0.1);
+      this.motorFanFilter.frequency.setTargetAtTime(280 + ratio * 460, now, 0.12);
+      this.motorFanGain.gain.setTargetAtTime(0.08 + ratio * 0.24, now, 0.12);
+      this.motorMasterGain.gain.setTargetAtTime(targetGain, now, 0.11);
+    } catch {
+      // No-op
+    }
+  }
+
+  stopMotor(): void {
+    this.motorActive = false;
+    try {
+      if (this.ctx && this.motorMasterGain) {
+        this.motorMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.07);
+      }
+    } catch {
+      // No-op
+    }
+  }
+
+  dispose(): void {
+    this.stopBuzzer();
+    this.stopMotor();
+    try {
+      this.motorOscMain?.stop();
+      this.motorOscSub?.stop();
+      this.motorOscVfd?.stop();
+      this.motorFanSource?.stop();
+    } catch {
+      // Already stopped
+    }
+    this.motorMasterGain = null;
+    this.motorOscMain = null;
+    this.motorOscSub = null;
+    this.motorOscVfd = null;
+    this.motorFilter = null;
+    this.motorFanSource = null;
+    this.motorFanFilter = null;
+    this.motorFanGain = null;
+  }
+
+  // Heavy industrial contactor K1 pull-in / drop-out clack
+  playContactor(pullIn: boolean): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+
+      // Solenoid iron-core thump
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      if (pullIn) {
+        osc.frequency.setValueAtTime(145, t);
+        osc.frequency.exponentialRampToValueAtTime(52, t + 0.065);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.24, t + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+      } else {
+        osc.frequency.setValueAtTime(195, t);
+        osc.frequency.exponentialRampToValueAtTime(80, t + 0.045);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.15, t + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+      }
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.095);
+
+      // Metallic contact snap
+      this.playFilteredNoise(ctx, t, pullIn ? 0.048 : 0.032, pullIn ? 1900 : 2500, 1.8, pullIn ? 0.16 : 0.1);
+      if (pullIn) {
+        // Tiny secondary bounce typical of AC/DC contactor armatures
+        this.playFilteredNoise(ctx, t + 0.019, 0.025, 2900, 2.4, 0.065);
+      }
+    } catch {
+      // No-op
+    }
+  }
+
+  // Subtle relay tick (R1 / R2)
+  playRelayClick(on: boolean): void {
+    try {
+      const now = performance.now();
+      if (now - this.lastRelayAt < 75) return;
+      this.lastRelayAt = now;
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      this.playFilteredNoise(ctx, t, 0.022, on ? 3200 : 2600, 3.0, on ? 0.065 : 0.045);
+    } catch {
+      // No-op
+    }
+  }
+
+  // Mushroom E-stop snap / twist-release
+  playEstop(engaged: boolean): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(engaged ? 220 : 310, t);
+      osc.frequency.exponentialRampToValueAtTime(engaged ? 68 : 130, t + 0.055);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(engaged ? 0.2 : 0.12, t + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.075);
+
+      this.playFilteredNoise(ctx, t, 0.036, engaged ? 1400 : 2400, 2.0, engaged ? 0.17 : 0.09);
+      if (engaged) {
+        this.playFilteredNoise(ctx, t + 0.028, 0.02, 3400, 3.2, 0.09);
+      }
+    } catch {
+      // No-op
+    }
+  }
+
+  // Pull-cord safety switch mechanical latch
+  playPullCord(engaged: boolean): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      this.playFilteredNoise(ctx, t, 0.045, engaged ? 1150 : 1850, 1.6, engaged ? 0.18 : 0.1);
+      this.playFilteredNoise(ctx, t + 0.022, 0.024, engaged ? 2700 : 3300, 2.6, 0.08);
+    } catch {
+      // No-op
+    }
+  }
+
+  // Main rotary isolator snap
+  playSwitchSnap(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      this.playFilteredNoise(ctx, t, 0.035, 1650, 2.1, 0.14);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(280, t);
+      osc.frequency.exponentialRampToValueAtTime(95, t + 0.04);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.11, t + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.055);
+    } catch {
+      // No-op
+    }
+  }
+
+  // Momentary green Start button press
+  playButtonClick(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      this.playFilteredNoise(ctx, ctx.currentTime, 0.02, 2700, 2.8, 0.08);
+    } catch {
+      // No-op
+    }
+  }
+
+  private playBuzzerPulse(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const dur = 0.24;
+
+      const osc = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      // Clear industrial stack-light start/stop warning buzzer
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1680, t);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(1692, t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2500, t);
+      filter.Q.setValueAtTime(1.4, t);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.072, t + 0.015);
+      gain.gain.setValueAtTime(0.065, t + dur - 0.028);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      osc.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc2.start(t);
+      osc.stop(t + dur + 0.02);
+      osc2.stop(t + dur + 0.02);
+    } catch {
+      // No-op
+    }
+  }
+
+  setBuzzer(active: boolean): void {
+    const shouldPlay = active && this.enabled;
+    if (shouldPlay && !this.buzzerActive) {
+      this.buzzerActive = true;
+      this.playBuzzerPulse();
+      this.buzzerTimer = window.setInterval(() => {
+        if (!this.enabled || !this.buzzerActive) {
+          this.stopBuzzer();
+          return;
+        }
+        this.playBuzzerPulse();
+      }, 480);
+    } else if (!shouldPlay && this.buzzerActive) {
+      this.stopBuzzer();
+    }
+  }
+
+  stopBuzzer(): void {
+    this.buzzerActive = false;
+    if (this.buzzerTimer !== null) {
+      window.clearInterval(this.buzzerTimer);
+      this.buzzerTimer = null;
+    }
+  }
+}
+
+export const industrialAudio = new IndustrialAudioEngine();

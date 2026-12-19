@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg: #0b111e;
+    --surface: #111a2b;
+    --card: #172236;
+    --fg: #e8eef7;
+    --mut: #94a3b8;
+    --bd: #2a3950;
+    --acc: #38bdf8;
+    --bad: #ff6b5e;
+    --warn: #f2b441;
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+    background-color: var(--bg);
+    color: var(--fg);
+  }
+}
+
+.font-mono-tech {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Interactive SVG simulator styles */
+.sim-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.sim-svg text {
+  font-family: 'Cairo', system-ui, Tahoma, sans-serif;
+  fill: #e8eef7;
+  text-anchor: middle;
+  direction: rtl;
+}
+
+.sim-svg text.l {
+  direction: ltr;
+  font-family: 'IBM Plex Mono', 'Cairo', monospace;
+}
+
+.sim-svg text.k {
+  fill: #0f172a;
+}
+
+.sim-svg text.m {
+  fill: #94a3b8;
+}
+
+.sim-svg .tap {
+  cursor: pointer;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: filter 120ms ease, transform 100ms ease;
+}
+
+.sim-svg .tap:hover {
+  filter: brightness(1.08);
+}
+
+.sim-svg .tap.down {
+  transform: scale(0.95);
+  filter: brightness(1.22);
+}
+
+.sim-svg .w {
+  fill: none;
+  stroke: #475569;
+  stroke-width: 3.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sim-svg .w.on {
+  stroke: var(--c);
+  stroke-dasharray: 9 4;
+  filter: drop-shadow(0 0 3.5px var(--c));
+}
+
+.sim-svg .hl {
+  fill: none;
+  stroke: #ff6b5e;
+  stroke-width: 5;
+  stroke-dasharray: 14 8;
+  animation: faultPulse 1.4s linear infinite;
+}
+
+@keyframes faultPulse {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -44;
+  }
+}
+
+.sim-stage-bg {
+  background:
+    radial-gradient(#24334a 1px, transparent 1.4px) 0 0 / 20px 20px,
+    linear-gradient(180deg, #0b111e 0%, #090e18 100%);
+  -webkit-touch-callout: none;
+}
+
+.workshop-stage-bg {
+  background:
+    linear-gradient(#17233a 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, #17233a 1px, transparent 1px) 0 0 / 22px 22px,
+    #0b1222;
+  -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-svg .hl {
+    animation: none;
+  }
+  .sim-svg .tap {
+    transition: none;
+  }
+}

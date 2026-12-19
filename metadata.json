@@ -1,0 +1,8 @@
+{
+  "name": "ماكس باور - محاكي لوحة التحكم",
+  "description": "محاكي تفاعلي واقعي للوحة تحكم خط الكاروسيل (PLC Siemens S7-1200 وإنفرتر SINAMICS V20) مع ورشة توصيل كهربائي وكتالوجات الصيانة باللغة العربية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
