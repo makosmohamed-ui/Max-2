@@ -1161,13 +1161,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
               if (other) {
                 const a = Math.hypot(p.x - other.x, p.y - other.y);
                 const b = Math.hypot(n.x - other.x, n.y - other.y);
-                if (a && b) zoom(a / b, (n.x + other.x) / 2, (n.y + other.y) / 2);
+                if (a && b) {
+                  zoom(a / b, (n.x + other.x) / 2, (n.y + other.y) / 2);
+                  svgRef.current?.classList.add('panning');
+                }
               }
               gestureRef.current.moved = 99;
             } else {
               gestureRef.current.moved += Math.abs(n.x - p.x) + Math.abs(n.y - p.y);
               if (gestureRef.current.moved > 10) {
                 releaseTouch();
+                svgRef.current?.classList.add('panning');
                 const ctm = svgRef.current?.getScreenCTM();
                 if (ctm && ctm.a !== 0) {
                   const k = 1 / ctm.a;
@@ -1199,6 +1203,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           onPointerUp={(e) => {
             ptsRef.current.delete(e.pointerId);
             releaseTouch();
+            if (!ptsRef.current.size) svgRef.current?.classList.remove('panning');
             if (!ptsRef.current.size) {
               gestureRef.current.moved = 0;
             }
@@ -1260,6 +1265,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           onPointerCancel={(e) => {
             ptsRef.current.delete(e.pointerId);
             releaseTouch();
+            if (!ptsRef.current.size) svgRef.current?.classList.remove('panning');
             if (!ptsRef.current.size) {
               gestureRef.current.moved = 0;
             }

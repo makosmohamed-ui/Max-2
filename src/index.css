@@ -40,6 +40,18 @@
   touch-action: none;
 }
 
+.sim-svg.panning .pnzr {
+  display: none;
+}
+
+.sim-svg.panning [filter] {
+  filter: none !important;
+}
+
+.sim-svg.panning {
+  shape-rendering: optimizeSpeed;
+}
+
 .sim-svg text {
   font-family: 'Cairo', system-ui, Tahoma, sans-serif;
   fill: #e8eef7;
