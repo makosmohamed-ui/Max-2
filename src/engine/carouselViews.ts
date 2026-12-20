@@ -1842,7 +1842,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         </defs>` +
         R(0, -120, stageW, 1505, '#0b1118', '', 0) +
         R(10, 50, 1080, 1230, 'url(#pbg)', 'stroke="#475569" stroke-width="8"', 10) +
-        `<rect x="10" y="50" width="1080" height="1230" rx="10" class="pnzr" filter="url(#pnz)" pointer-events="none"/>` +
+        `<rect x="10" y="50" width="1080" height="1230" rx="10" filter="url(#pnz)" pointer-events="none"/>` +
         `<rect x="10" y="50" width="1080" height="1230" rx="10" fill="url(#pvg)" pointer-events="none"/>` +
         `<rect x="12" y="46" width="1076" height="8" rx="2" fill="url(#metal)" stroke="#475569" stroke-width="1" pointer-events="none"/>` +
         `<rect x="12" y="1276" width="1076" height="8" rx="2" fill="url(#metal)" stroke="#475569" stroke-width="1" pointer-events="none"/>`;
