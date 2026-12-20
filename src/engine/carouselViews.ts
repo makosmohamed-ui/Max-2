@@ -10,6 +10,7 @@ import {
 } from '../data/panelData';
 import { ktp400RearSvg, schneiderContactSvg } from '../data/doorBackSvg';
 import { fuseFaceSvg } from '../data/fuseFaceSvg';
+import { getDuctFrontBitmap, getX1StripBitmap } from './panelBitmaps';
 import { k1FaceSvg } from '../data/k1FaceSvg';
 import { plcFaceSvg, sm1221ExpansionSvg } from '../data/plcFaceSvg';
 import { psuFaceSvg } from '../data/psuFaceSvg';
@@ -55,7 +56,7 @@ const R = (x: number, y: number, w: number, h: number, f: string, e = '', r = 6)
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${e}/>`;
 const C = (x: number, y: number, r: number, f: string, e = '') =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${e}/>`;
-const glow = (c: string) => `style="filter:drop-shadow(0 0 14px ${c})"`;
+const glow = (_c: string) => "";
 const screw = (x: number, y: number, r = 6) =>
   C(x, y, r, 'url(#metal)', 'stroke="#64748b"') +
   `<path d="M${x - r * 0.6} ${y + r * 0.4}l${r * 1.2} ${-r * 0.8}" stroke="#334155" stroke-width="1.6"/>`;
@@ -142,8 +143,52 @@ const slvH = (x: number, y: number, t: string, q = 0.85, bg = '#fff', fg = '#0f1
     `<text x="${x}" y="${y + 2.8 * q}" style="font:800 ${7.8 * q}px 'IBM Plex Mono',sans-serif;text-anchor:middle;fill:${fg};direction:ltr">${t}</text>`
   );
 };
+const POS_ELECTRON = '#dc2626';
+const NEG_ELECTRON = '#0ea5e9';
+
+const isNegLabel = (label: string): boolean => {
+  const l = label.trim().toUpperCase();
+  return (
+    l === '024' ||
+    l === '23' ||
+    l === '24' ||
+    l === '14-12' ||
+    l === '5' ||
+    l === 'N1' ||
+    l === 'N' ||
+    l === 'L2' ||
+    l === '2M' ||
+    l === '1M' ||
+    l === '0V' ||
+    l === 'GND' ||
+    l === 'PE'
+  );
+};
+
+const electronDots = (
+  _t: number,
+  p: string,
+  size = 2.4,
+  _spacing = 28,
+  _div = 58,
+  polarity: 'pos' | 'neg' | string = 'pos',
+) => {
+  const col =
+    polarity === 'neg' ? NEG_ELECTRON : polarity === 'pos' ? POS_ELECTRON : polarity;
+  const isTrace = polarity !== 'pos' && polarity !== 'neg';
+  const w = isTrace ? Math.max(1.8, Math.min(2.4, size * 0.85)) : Math.max(1.2, Math.min(1.6, size * 0.6));
+  const dash = isTrace ? 8 : 6;
+  const gap = isTrace ? 12 : 22;
+  const cls = isTrace ? 'w-flow-trace' : 'w-flow';
+  return (
+    `<path class="${cls}" data-flow="css" d="${p}" fill="none" stroke="${col}" ` +
+    `stroke-opacity="0.92" stroke-width="${w.toFixed(1)}" stroke-dasharray="${dash} ${gap}" ` +
+    `stroke-linecap="butt" stroke-linejoin="round"/>`
+  );
+};
+
 const wire = (t: number, p: string, c: string, on: boolean) =>
-  `<path class="w ${on ? 'on' : ''}" style="--c:${c};stroke-dashoffset:${-(t / 40) % 13}" d="${p}"/>`;
+  `<path class="w" d="${p}"/>` + (on ? electronDots(t, p, 2.5, 18, 38, c === '#60a5fa' ? 'neg' : 'pos') : '');
 
 const flexCablePart = (
   s: SimState,
@@ -155,25 +200,26 @@ const flexCablePart = (
   label: string,
 ) => {
   const sel = s.selectedWire === k;
-  const active = sel || on;
-  const strokeCol = sel ? pulseColor : pulseColor;
+  const pol: 'pos' | 'neg' = pulseColor === '#60a5fa' ? 'neg' : 'pos';
   return part(
     s,
     k,
     // Generous invisible touch/click target
     `<path d="${p}" fill="none" stroke="transparent" stroke-width="${Math.max(14, thickness + 10)}" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer"/>` +
-      // Glow halo when clicked/activated
+      // Glow halo when clicked/selected to trace
       (sel
-        ? `<path d="${p}" fill="none" stroke="${strokeCol}" stroke-width="${(thickness + 8).toFixed(1)}" opacity="0.42" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 8px ${strokeCol})"/>`
+        ? `<path d="${p}" fill="none" stroke="${pulseColor}" stroke-width="${(thickness + 8).toFixed(1)}" opacity="0.42" stroke-linecap="round" stroke-linejoin="round"/>`
         : '') +
-      // Dark PVC outer jacket
+      // Dark PVC outer jacket (always stays black)
       `<path d="${p}" fill="none" stroke="#020617" stroke-width="${(thickness + 2.2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>` +
       `<path d="${p}" fill="none" stroke="${sel ? '#0f172a' : '#1e293b'}" stroke-width="${thickness}" stroke-linecap="round" stroke-linejoin="round"/>` +
       `<path d="${p}" fill="none" stroke="#475569" stroke-width="${Math.max(0.9, thickness * 0.22).toFixed(1)}" stroke-opacity="0.55" stroke-linecap="round" stroke-linejoin="round" transform="translate(-0.7 -0.7)"/>` +
-      // Signal pulse when energized OR when user clicks the cable to activate/trace it
-      (active
-        ? `<path d="${p}" fill="none" stroke="${strokeCol}" stroke-width="${sel ? Math.max(2.6, thickness * 0.62).toFixed(1) : Math.max(1.8, thickness * 0.42).toFixed(1)}" stroke-dasharray="${sel ? '9 8' : '6 14'}" stroke-dashoffset="${-(s.t / (sel ? 28 : 38)) % (sel ? 17 : 20)}" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 ${sel ? '5px' : '2.5px'} ${strokeCol})"/>`
-        : ''),
+      // Moving electron orbs when energized, or trace orbs when explicitly selected
+      (sel
+        ? electronDots(s.t, p, Math.max(2.6, thickness * 0.62), 18, 28, pulseColor)
+        : on
+          ? electronDots(s.t, p, Math.max(2.2, Math.min(3.1, thickness * 0.56)), 18, 38, pol)
+          : ''),
     label,
   );
 };
@@ -181,9 +227,7 @@ const flexCablePart = (
 const trayWire = (t: number, p: string, c: string, on: boolean, width = 2.6) =>
   `<path d="${p}" fill="none" stroke="#020617" stroke-width="${(width + 2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>` +
   `<path d="${p}" fill="none" stroke="#1e293b" stroke-width="${(width + 0.6).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>` +
-  (on
-    ? `<path d="${p}" fill="none" stroke="${c}" stroke-width="${Math.max(1.6, width * 0.72).toFixed(1)}" stroke-dasharray="6 12" stroke-dashoffset="${-(t / 40) % 18}" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 2px ${c})"/>`
-    : '');
+  (on ? electronDots(t, p, Math.max(2.2, Math.min(3.0, width * 0.85)), 18, 38, c === '#60a5fa' ? 'neg' : 'pos') : '');
 
 // Realistic cylindrical Fresnel signal tower matching IMG_3515_d9d6b687.jpeg
 // Order from top to bottom: Gray cap -> Red -> Green -> Amber/Yellow -> Gray buzzer base -> Silver pole -> Black ribbed pedestal
@@ -209,7 +253,7 @@ function stackLightSvg(cx: number, topY: number, red: boolean, grn: boolean, yel
     }
     return (
       // Outer subtle glow behind lit tier
-      (on ? `<rect x="${x - 3}" y="${ty + 1}" width="${w + 6}" height="${tierH - 2}" rx="4" fill="${col}" opacity="0.28" style="filter:drop-shadow(0 0 12px ${col})"/>` : '') +
+      (on ? `<rect x="${x - 3}" y="${ty + 1}" width="${w + 6}" height="${tierH - 2}" rx="4" fill="${col}" opacity="0.28"/>` : '') +
       // Cylindrical lens body
       `<rect x="${x}" y="${ty}" width="${w}" height="${tierH}" fill="url(#${col === '#ef4444' ? (on ? 'twRedOn' : 'twRedOff') : col === '#22c55e' ? (on ? 'twGrnOn' : 'twGrnOff') : on ? 'twYelOn' : 'twYelOff'})" stroke="#09090b" stroke-width="0.8"/>` +
       rStr +
@@ -235,7 +279,7 @@ function stackLightSvg(cx: number, topY: number, red: boolean, grn: boolean, yel
     `<path d="M${x} ${collarY}H${x + w}V${poleY - 3}Q${x + w} ${poleY + 2} ${cx} ${poleY + 2}Q${x} ${poleY + 2} ${x} ${poleY - 3}Z" fill="url(#twGray)" stroke="#475569" stroke-width="0.9"/>` +
     `<rect x="${x}" y="${collarY}" width="${w}" height="3" fill="#fff" opacity="0.35"/>` +
     (bell
-      ? `<path d="M${x - 7} ${collarY + 7}Q${x - 13} ${collarY + 13} ${x - 7} ${collarY + 19}M${x + w + 7} ${collarY + 7}Q${x + w + 13} ${collarY + 13} ${x + w + 7} ${collarY + 19}" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #facc15)"/>`
+      ? `<path d="M${x - 7} ${collarY + 7}Q${x - 13} ${collarY + 13} ${x - 7} ${collarY + 19}M${x + w + 7} ${collarY + 7}Q${x + w + 13} ${collarY + 13} ${x + w + 7} ${collarY + 19}" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round"/>`
       : '') +
     // Slender metallic aluminum pole
     `<rect x="${cx - 4.8}" y="${poleY + 1}" width="9.6" height="${poleH + 6}" fill="url(#twGray)" stroke="#334155" stroke-width="0.8"/>` +
@@ -1440,12 +1484,12 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<text x="${x}" y="${y}" style="font:700 ${z}px sans-serif;text-anchor:middle;direction:rtl;fill:${col}">${t}</text>`;
         const pcbTrace = (pathD: string, live: boolean, liveCol: string, selHighlight: boolean) =>
           `<path d="${pathD}" fill="none" stroke="#713f12" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>` +
-          `<path d="${pathD}" fill="none" stroke="${live ? liveCol : '#b45309'}" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" opacity="${live ? 0.95 : 0.78}"/>` +
+          `<path d="${pathD}" fill="none" stroke="${selHighlight ? liveCol : '#b45309'}" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" opacity="${selHighlight ? 0.95 : 0.78}"/>` +
           (selHighlight
-            ? `<path d="${pathD}" fill="none" stroke="${liveCol}" stroke-width="7.5" opacity=".42" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px ${liveCol})"/>` +
-              `<path d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="6 8" stroke-linecap="round" style="${pulseOff}"/>`
+            ? `<path d="${pathD}" fill="none" stroke="${liveCol}" stroke-width="7.5" opacity=".42" stroke-linecap="round" stroke-linejoin="round"/>` +
+              `<path class="w-flow-trace" data-flow="css" d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="8 12" stroke-linecap="butt"/>`
             : live
-              ? `<path class="w on" style="--c:${liveCol};stroke-width:1.7;stroke-dashoffset:${-(s.t / 40) % 13}" d="${pathD}"/>`
+              ? electronDots(s.t, pathD, 2.3, 18, 38, liveCol === '#60a5fa' ? 'neg' : 'pos')
               : '');
 
         // Planar Copper Traces on Yellow PCB (6 Diodes: 3 Top ▲ + 3 Bottom ▼, matching IMG_3508)
@@ -1648,7 +1692,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
                   w + 6,
                   128,
                   'none',
-                  `stroke="${b.glowCol}" stroke-width="3" style="filter:drop-shadow(0 0 8px ${b.glowCol})"`,
+                  `stroke="${b.glowCol}" stroke-width="3"`,
                   8,
                 )
               : '') +
@@ -1703,16 +1747,23 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           const inner =
             `<path d="${pathD}" fill="none" stroke="transparent" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>` +
             (isSel
-              ? `<path d="${pathD}" fill="none" stroke="${gCol}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".44" style="filter:drop-shadow(0 0 8px ${gCol})"/>`
+              ? `<path d="${pathD}" fill="none" stroke="${gCol}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".44"/>`
               : '') +
             `<path d="${pathD}" fill="none" stroke="${baseCol}" stroke-width="${w + 1.2}" stroke-linecap="round" stroke-linejoin="round" ${isCut ? 'stroke-dasharray="9 6"' : ''}/>` +
-            `<path d="${pathD}" fill="none" stroke="${isCut ? '#ef4444' : col}" stroke-width="${on || isSel || isCut ? w * 0.72 : w * 0.56}" stroke-linecap="round" stroke-linejoin="round" ${isCut ? 'stroke-dasharray="9 6"' : ''}/>` +
+            `<path d="${pathD}" fill="none" stroke="${isCut ? '#ef4444' : isSel ? col : '#1e293b'}" stroke-width="${isSel || isCut ? w * 0.72 : w * 0.62}" stroke-linecap="round" stroke-linejoin="round" ${isCut ? 'stroke-dasharray="9 6"' : ''}/>` +
             (isSel && !isCut
-              ? `<path d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="7 9" stroke-linecap="round" style="${pulseOff}"/>` +
-                `<circle cx="${endA[0]}" cy="${endA[1]}" r="6.5" fill="${gCol}" fill-opacity=".3" stroke="${gCol}" stroke-width="1.8" style="filter:drop-shadow(0 0 5px ${gCol})"/><circle cx="${endA[0]}" cy="${endA[1]}" r="2.6" fill="#ffffff"/>` +
-                `<circle cx="${endB[0]}" cy="${endB[1]}" r="6.5" fill="${gCol}" fill-opacity=".3" stroke="${gCol}" stroke-width="1.8" style="filter:drop-shadow(0 0 5px ${gCol})"/><circle cx="${endB[0]}" cy="${endB[1]}" r="2.6" fill="#ffffff"/>`
+              ? `<path class="w-flow-trace" data-flow="css" d="${pathD}" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="8 12" stroke-linecap="butt"/>` +
+                `<circle cx="${endA[0]}" cy="${endA[1]}" r="6.5" fill="${gCol}" fill-opacity=".3" stroke="${gCol}" stroke-width="1.8"/><circle cx="${endA[0]}" cy="${endA[1]}" r="2.6" fill="#ffffff"/>` +
+                `<circle cx="${endB[0]}" cy="${endB[1]}" r="6.5" fill="${gCol}" fill-opacity=".3" stroke="${gCol}" stroke-width="1.8"/><circle cx="${endB[0]}" cy="${endB[1]}" r="2.6" fill="#ffffff"/>`
               : on && !isCut
-                ? `<path class="w on" style="--c:${col};stroke-width:${(w * 0.56).toFixed(1)};stroke-dashoffset:${-(s.t / 40) % 13}" d="${pathD}"/>`
+                ? electronDots(
+                    s.t,
+                    pathD,
+                    Math.max(2.2, Math.min(3.0, w * 0.78)),
+                    18,
+                    38,
+                    id === 'sw_lamp_n' || id === 'sw_024_in' || id === 'sw_024_out' ? 'neg' : 'pos',
+                  )
                 : '') +
             (isCut && opts?.cutAt
               ? `<circle cx="${opts.cutAt[0]}" cy="${opts.cutAt[1]}" r="9" fill="#0f172a" stroke="#ef4444" stroke-width="2"/>` +
@@ -1829,8 +1880,6 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           <linearGradient id="pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b3bdc4"/><stop offset=".5" stop-color="#9aa6af"/><stop offset="1" stop-color="#7f8b95"/></linearGradient>
           <linearGradient id="doorInBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5aeb5"/><stop offset=".5" stop-color="#909aa2"/><stop offset="1" stop-color="#747f88"/></linearGradient>
           <radialGradient id="pvg" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></radialGradient>
-          <filter id="pnz" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0"/></filter>
-          <filter id="psh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#000" flood-opacity=".5"/></filter>
           <linearGradient id="pgBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#64748b"/><stop offset=".3" stop-color="#cbd5e1"/><stop offset=".65" stop-color="#94a3b8"/><stop offset="1" stop-color="#475569"/></linearGradient>
           <linearGradient id="pgNut" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#475569"/><stop offset=".25" stop-color="#e2e8f0"/><stop offset=".6" stop-color="#cbd5e1"/><stop offset="1" stop-color="#64748b"/></linearGradient>
           <linearGradient id="adT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4148"/><stop offset="1" stop-color="#181b1f"/></linearGradient>
@@ -1842,7 +1891,6 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         </defs>` +
         R(0, -120, stageW, 1505, '#0b1118', '', 0) +
         R(10, 50, 1080, 1230, 'url(#pbg)', 'stroke="#475569" stroke-width="8"', 10) +
-        `<rect x="10" y="50" width="1080" height="1230" rx="10" filter="url(#pnz)" pointer-events="none"/>` +
         `<rect x="10" y="50" width="1080" height="1230" rx="10" fill="url(#pvg)" pointer-events="none"/>` +
         `<rect x="12" y="46" width="1076" height="8" rx="2" fill="url(#metal)" stroke="#475569" stroke-width="1" pointer-events="none"/>` +
         `<rect x="12" y="1276" width="1076" height="8" rx="2" fill="url(#metal)" stroke="#475569" stroke-width="1" pointer-events="none"/>`;
@@ -1860,7 +1908,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         [1018, 122, 42, 1093],
       ];
       const ductBack = (x: number, y: number, w: number, hh: number) =>
-        `<g filter="url(#psh)">${R(x, y, w, hh, '#1d222a', 'stroke="#4b5563" stroke-width="1.2"', 3)}</g>`;
+        `<g>${R(x, y, w, hh, '#1d222a', 'stroke="#4b5563" stroke-width="1.2"', 3)}</g>`;
       const ductFrontH = (x: number, y: number, w: number, hh: number) =>
         s.showDuctCovers
           ? R(x + 1, y + 1, w - 2, hh - 2, '#cbd5e1', 'stroke="#64748b" stroke-width="1.2"', 3)
@@ -1889,11 +1937,12 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             `</g>`;
       const rail = (x: number, y: number, w: number) => R(x, y, w, 22, 'url(#metal)', '', 2);
 
-      const trunkDash = `stroke-dashoffset:${-(s.t / 40) % 13}`;
       const trunkWire = (dPath: string, col: string, live: boolean, width = 2.8) =>
         `<path d="${dPath}" fill="none" stroke="#0c1016" stroke-width="${width + 1.2}" stroke-linecap="round" stroke-linejoin="round"/>` +
-        `<path d="${dPath}" fill="none" stroke="${col}" stroke-width="${live ? width * 0.72 : width * 0.45}" opacity="${live ? 0.95 : 0.68}" stroke-linecap="round" stroke-linejoin="round"/>` +
-        (live ? `<path class="w on" style="--c:${col};stroke-width:${width * 0.6};${trunkDash}" d="${dPath}"/>` : '');
+        `<path d="${dPath}" fill="none" stroke="#1e293b" stroke-width="${(width * 0.64).toFixed(1)}" opacity="0.95" stroke-linecap="round" stroke-linejoin="round"/>` +
+        (live && !s.showDuctCovers
+          ? electronDots(s.t, dPath, Math.max(2.3, Math.min(3.0, width * 0.85)), 20, 40, col === '#60a5fa' ? 'neg' : 'pos')
+          : '');
 
       const ductTrunks =
         `<g pointer-events="none">` +
@@ -1970,7 +2019,40 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           }
         });
 
-        let t1 = `<g filter="url(#psh)">`;
+        const x1Bmp = getX1StripBitmap(
+          TL.map((q) => q[4] || q[0]),
+          bridgeSpans,
+          bridgedIdx,
+          X1_PITCH,
+          x0,
+        );
+        if (x1Bmp) {
+          let t1 =
+            `<g>` +
+            `<image href="${x1Bmp.href}" x="${x1Bmp.x}" y="${x1Bmp.y}" width="${x1Bmp.width}" height="${x1Bmp.height}" preserveAspectRatio="none"/>` +
+            `<rect x="${x0}" y="150" width="${TL.length * X1_PITCH}" height="130" fill="transparent"/>`;
+          if (s.showProbes) {
+            bridgeSpans.forEach((sp) => {
+              const xStart = x0 + sp.lo * X1_PITCH + 2.5;
+              const xEnd = x0 + sp.hi * X1_PITCH + X1_PITCH - 2.5;
+              if (sp.live) {
+                t1 +=
+                  `<rect x="${xStart - 1}" y="209.5" width="${xEnd - xStart + 2}" height="11" rx="2.3" fill="none" stroke="${sp.col}" stroke-width="1.7" opacity=".9"/>` +
+                  `<path class="w-flow-trace" data-flow="css" d="M${xStart + 2} 215H${xEnd - 2}" stroke="${sp.col}" stroke-width="2.2" stroke-dasharray="8 12" stroke-linecap="butt" opacity=".9"/>`;
+                for (let k = sp.lo; k <= sp.hi; k++) {
+                  const sx = x0 + k * X1_PITCH + X1_PITCH / 2;
+                  t1 += `<circle cx="${sx}" cy="215" r="4.1" fill="none" stroke="${sp.col}" stroke-width="1" opacity=".85"/>`;
+                }
+              } else {
+                t1 += `<rect x="${xStart}" y="210.5" width="${xEnd - xStart}" height="9" rx="2" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="2 2" opacity=".7"/>`;
+              }
+            });
+          }
+          t1 += `</g>`;
+          return t1;
+        }
+
+        let t1 = `<g>`;
         const p = X1_PITCH;
         const bw = p - 0.4;
         const tunW = p - 4;
@@ -2056,8 +2138,8 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           if (s.showProbes) {
             if (sp.live) {
               t1 +=
-                `<rect x="${xStart - 1}" y="209.5" width="${xEnd - xStart + 2}" height="11" rx="2.3" fill="none" stroke="${sp.col}" stroke-width="1.7" opacity=".9" style="filter:drop-shadow(0 0 5px ${sp.col})"/>` +
-                `<path d="M${xStart + 2} 215H${xEnd - 2}" stroke="${sp.col}" stroke-width="2.2" stroke-dasharray="4 3" style="${bridgeDash}" opacity=".85"/>`;
+                `<rect x="${xStart - 1}" y="209.5" width="${xEnd - xStart + 2}" height="11" rx="2.3" fill="none" stroke="${sp.col}" stroke-width="1.7" opacity=".9"/>` +
+                `<path class="w-flow-trace" data-flow="css" d="M${xStart + 2} 215H${xEnd - 2}" stroke="${sp.col}" stroke-width="2.2" stroke-dasharray="8 12" stroke-linecap="butt" opacity=".9"/>`;
             } else {
               t1 += `<rect x="${xStart}" y="210.5" width="${xEnd - xStart}" height="9" rx="2" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="2 2" opacity=".7"/>`;
             }
@@ -2224,7 +2306,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
       const bx = PXA.pc.x;
       const by = PXA.pc.y;
       const bracket = (cx: number) =>
-        `<g filter="url(#psh)" pointer-events="none">` +
+        `<g pointer-events="none">` +
         // Vertical backplate strap with 2 hex bolts
         `<rect x="${cx - 18}" y="${by + 112}" width="36" height="104" rx="4" fill="url(#metal)" stroke="#475569" stroke-width="1"/>` +
         `<circle cx="${cx}" cy="${by + 142}" r="7.5" fill="#cbd5e1" stroke="#334155" stroke-width="1"/><circle cx="${cx}" cy="${by + 142}" r="4.2" fill="#94a3b8" stroke="#475569" stroke-width=".8"/>` +
@@ -2262,7 +2344,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
       // Outward-facing real HP Pro Mini Rear Panel cropped cleanly from IMG_3420_a824c428.jpeg (390x86)
       // Color-matched 3.4px masks remove the thin cyan diagram lines so the unit reads as a real photograph
       const pcRearPhoto =
-        `<g filter="url(#psh)">` +
+        `<g>` +
         `<g transform="scale(0.8228) translate(-40 -342)">` +
         `<image href="${PC_REAL_PHOTOS.pcPorts}" width="554" height="554" clip-path="url(#pcRearFaceClip)"/>` +
         `</g>` +
@@ -2281,7 +2363,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         ? `<g pointer-events="none"><rect x="10" y="7" width="38" height="15" rx="3" fill="#b91c1c" stroke="#fecaca" stroke-width="1"/><text x="29" y="17.5" style="font:800 9px sans-serif;fill:#fff;text-anchor:middle;direction:ltr">OFF</text></g>`
         : '';
       const pcPwrLed = pcPowered
-        ? '<circle cx="378" cy="22" r="3" fill="#38bdf8" style="filter:drop-shadow(0 0 5px #38bdf8)"/>'
+        ? '<circle cx="378" cy="22" r="3" fill="#38bdf8"/>'
         : '<circle cx="378" cy="22" r="2.5" fill="#1e293b" stroke="#475569" stroke-width=".6"/>';
 
       const pcPortCallouts = s.panel.pcPortsOpen
@@ -2352,7 +2434,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
               pcPwrLed +
               pcPowerBadge +
               // RJ-45 green link LED on the rear Ethernet jack when PC & Switch link is up
-              (d.pcLink ? '<circle cx="324" cy="54" r="2.2" fill="#4ade80" style="filter:drop-shadow(0 0 4px #4ade80)"/>' : ''),
+              (d.pcLink ? '<circle cx="324" cy="54" r="2.2" fill="#4ade80"/>' : ''),
             'كمبيوتر PC1',
           ),
         ) +
@@ -2452,7 +2534,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<g>` +
             `<path d="${dStr}" fill="none" stroke="transparent" stroke-width="14"/>` +
             (isSel
-              ? `<path d="${dStr}" fill="none" stroke="${cableGlowColors[id] || '#38bdf8'}" stroke-width="${w0 + 10}" stroke-linecap="round" opacity=".5" style="filter:drop-shadow(0 0 8px ${cableGlowColors[id] || '#38bdf8'})"/>`
+              ? `<path d="${dStr}" fill="none" stroke="${cableGlowColors[id] || '#38bdf8'}" stroke-width="${w0 + 10}" stroke-linecap="round" opacity=".5"/>`
               : '') +
             `<path d="${dStr}" fill="none" stroke="${sh}" stroke-width="${w0 + 2}" stroke-linecap="round"/>` +
             `<path d="${dStr}" fill="none" stroke="${c}" stroke-width="${w0}" stroke-linecap="round"/>` +
@@ -2492,7 +2574,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `</g>`;
       const T3 = (dStr: string, w: number, c = '#23272c', glowCol?: string) =>
         (glowCol
-          ? `<path d="${dStr}" fill="none" stroke="${glowCol}" stroke-width="${w + 11}" stroke-linecap="round" stroke-linejoin="round" opacity=".5" style="filter:drop-shadow(0 0 8px ${glowCol})"/>`
+          ? `<path d="${dStr}" fill="none" stroke="${glowCol}" stroke-width="${w + 11}" stroke-linecap="round" stroke-linejoin="round" opacity=".5"/>`
           : '') +
         `<path d="${dStr}" fill="none" stroke="#000" stroke-width="${w + 3.5}" stroke-linecap="round" stroke-linejoin="round"/>` +
         `<path d="${dStr}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` +
@@ -2510,7 +2592,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
       const adpPath = `M854 1219 H870 Q878 1219 878 1227 V1230 Q878 1238 886 1238 H1034 Q1044 1238 1044 1228 V906 Q1044 896 1034 896 H452 Q442 896 442 906 V984 C442 1004 434 1018 ${adpPlugX} ${adpPlugY}`;
       traceCables.push({ id: 'adp', d: adpPath, col: '#facc15', endA: [820, 1219], endB: [adpPlugX, adpPlugY] });
       const adpCable =
-        `<g filter="url(#psh)">` +
+        `<g>` +
         `<path d="${adpPath}" fill="none" stroke="transparent" stroke-width="16"/>` +
         T3(adpPath, 5.5, '#23272c', selW === 'adp' ? '#facc15' : undefined) +
         `</g>`;
@@ -2524,7 +2606,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         : '';
 
       const adpBody =
-        `<g filter="url(#psh)"${selW === 'adp' ? ' style="filter:drop-shadow(0 0 8px #facc15)"' : ''}>` +
+        `<g${selW === 'adp' ? '' : ''}>` +
         c13Prongs +
         // Tapered ribbed DC strain-relief boot on right end of brick (IMG_3316 / IMG_3387)
         `<path d="M818 1210h18l20 4v10l-20 4h-18z" fill="url(#bootg)" stroke="#000" stroke-width="1.3"/>` +
@@ -2554,7 +2636,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<rect x="36" y="-8" width="4" height="14" rx="1.5" fill="#e2e8f0" stroke="#475569" stroke-width=".7"/>`
         : '';
       const plg =
-        `<g filter="url(#psh)" transform="${plugTransform}">` +
+        `<g transform="${plugTransform}">` +
         plugProngs +
         `<path d="M8 22A22 24 0 0 1 52 22V38Q52 46 42 47H18Q8 46 8 38Z" fill="url(#bootg)" stroke="#000" stroke-width="1.8"/>` +
         `<ellipse cx="30" cy="22" rx="8" ry="10" fill="#0b0c0e" opacity=".6"/>` +
@@ -2567,12 +2649,12 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
       const acbPath = `M${acbStartX} 1219 H${c13Out ? 298 : 322} Q${c13Out ? 290 : 314} 1219 ${c13Out ? 290 : 314} 1227 V1231 Q${c13Out ? 290 : 314} 1239 ${c13Out ? 298 : 322} 1239 H616 Q626 1239 626 1229 V1158 C626 1138 634 1118 ${acbEnd}`;
       traceCables.push({ id: 'cpw', d: acbPath, col: '#ef4444', endA: [acbStartX, 1219], endB: acbEndPt });
       const acbCable =
-        `<g filter="url(#psh)">` +
+        `<g>` +
         `<path d="${acbPath}" fill="none" stroke="transparent" stroke-width="16"/>` +
         T3(acbPath, 6.2, '#23272c', selW === 'cpw' ? '#ef4444' : undefined) +
         `</g>`;
       const acbHead =
-        `<g filter="url(#psh)" transform="translate(${c13Out ? -24 : 0} 0)">` +
+        `<g transform="translate(${c13Out ? -24 : 0} 0)">` +
         // Molded IEC C13 female plug seated horizontally into left inlet of HP brick (IMG_3316 / IMG_3388)
         `<path d="M328 1212h18v14h-18z" fill="url(#bootg)" stroke="#000" stroke-width="1.3"/>` +
         `<rect x="346" y="1208" width="44" height="22" rx="3.5" fill="url(#bootg)" stroke="#000" stroke-width="1.5"/>` +
@@ -2788,10 +2870,10 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             `<g${wireDim}>` +
               `<path d="${pStr}" stroke="transparent" stroke-width="12" fill="none"/>` +
               (isWireSel
-                ? `<path d="${pStr}" stroke="${w.col}" stroke-width="8" fill="none" opacity=".55" style="filter:drop-shadow(0 0 6px ${w.col})"/>`
+                ? `<path d="${pStr}" stroke="${w.col}" stroke-width="8" fill="none" opacity=".55"/>`
                 : '') +
-              `<path d="${pStr}" stroke="${isCut ? '#ef4444' : relayBridge ? '#1e3a8a' : '#0a0a0a'}" ${isCut ? 'stroke-dasharray="4 4"' : ''} stroke-width="${relayBridge ? 2.5 : isInvJumper ? 2.6 : 3}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>` +
-              (on ? `<path class="w on" style="--c:${w.col};stroke-width:${relayBridge ? 1.2 : 1.3};${dash}" d="${pStr}"/>` : '') +
+              `<path d="${pStr}" stroke="${isCut ? '#ef4444' : '#0a0a0a'}" ${isCut ? 'stroke-dasharray="4 4"' : ''} stroke-width="${relayBridge ? 2.6 : isInvJumper ? 2.6 : 3}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>` +
+              (on ? electronDots(s.t, pStr, relayBridge ? 2.1 : 2.3, 16, 38, isNegLabel(w.label) ? 'neg' : 'pos') : '') +
               (showSlv ? slvScaled(slvPos[0], slvPos[1], w.label, relayBridge ? 0.68 : 0.8) : '') +
               `</g>`,
             relayBridge ? `كوبري ${w.label} (${w.a.split('.')[0].toUpperCase()} ↔ ${w.b.split('.')[0].toUpperCase()})` : `سلك ${w.label}`,
@@ -2944,13 +3026,11 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
               `<g${wireDim}>` +
                 `<path d="${cfg.pth}" stroke="transparent" stroke-width="10" fill="none"/>` +
                 (isWireSel
-                  ? `<path d="${cfg.pth}" stroke="${w.col}" stroke-width="${lw + 6}" stroke-linecap="round" fill="none" opacity=".55" style="filter:drop-shadow(0 0 6px ${w.col})"/>`
+                  ? `<path d="${cfg.pth}" stroke="${w.col}" stroke-width="${lw + 6}" stroke-linecap="round" fill="none" opacity=".55"/>`
                   : '') +
                 `<path d="${cfg.pth}" stroke="${isCut ? '#ef4444' : '#0a0a0a'}" ${isCut ? 'stroke-dasharray="4 4"' : ''} stroke-width="${lw * 0.88}" stroke-linecap="round" fill="none"/>` +
                 `<path d="${cfg.pth}" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="${lw * 0.24}" stroke-linecap="round" pointer-events="none"/>` +
-                (on
-                  ? `<path class="w on" style="--c:${w.col};stroke-width:${lw * 0.3};stroke-dasharray:none;filter:drop-shadow(0 0 2px var(--c))" d="${cfg.pth}"/>`
-                  : '') +
+                (on ? electronDots(s.t, cfg.pth, Math.max(2.1, Math.min(2.8, lw * 0.78)), 18, 38, isNegLabel(w.label) ? 'neg' : 'pos') : '') +
                 sleeveH +
                 zipTie +
                 `</g>`,
@@ -3027,16 +3107,14 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             `<g${wireDim}>` +
               `<path d="${pth}" stroke="transparent" stroke-width="${Math.max(9, lw * 3)}" fill="none"/>` +
               (isWireSel
-                ? `<path d="${pth}" stroke="${w.col}" stroke-width="${lw + 6}" stroke-linecap="round" fill="none" opacity=".55" style="filter:drop-shadow(0 0 6px ${w.col})"/>`
+                ? `<path d="${pth}" stroke="${w.col}" stroke-width="${lw + 6}" stroke-linecap="round" fill="none" opacity=".55"/>`
                 : '') +
               `<rect x="${x - ferW / 2}" y="${ferY}" width="${ferW}" height="${fe * (isMotorFork ? 1.4 : 1)}" rx="1" fill="${sleeveCol}" stroke="${sleeveRim}" stroke-width=".45"/>` +
               `<path d="${pth}" stroke="${isCut ? '#ef4444' : srcJacketCol}" ${isCut ? 'stroke-dasharray="4 4"' : ''} stroke-width="${lw}" stroke-linecap="round" fill="none"/>` +
               (isPeCore
                 ? `<path d="${pth}" stroke="#eab308" stroke-width="${lw * 0.72}" stroke-dasharray="5 5" stroke-linecap="round" fill="none" pointer-events="none"/>`
                 : `<path d="${pth}" fill="none" stroke="#fff" stroke-opacity=".17" stroke-width="${lw * 0.28}" stroke-linecap="round" transform="translate(${-lw * 0.22} 0)" pointer-events="none"/>`) +
-              (on
-                ? `<path class="w on" style="--c:${w.col};stroke-width:${lw * 0.3};stroke-dasharray:none;filter:drop-shadow(0 0 2px var(--c))" d="${pth}" transform="translate(${-lw * 0.2} 0)"/>`
-                : '') +
+              (on ? electronDots(s.t, pth, Math.max(2.1, Math.min(2.9, lw * 0.78)), 18, 38, isNegLabel(w.label) ? 'neg' : 'pos') : '') +
               slvScaled(x + (p.off || 0), sy, isCut ? `✂ ${w.label}` : w.label, isMotorFork ? q * 1.15 : q) +
               `</g>`,
             `سلك ${w.label}`,
@@ -3190,7 +3268,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
 
       // Top 11 PG Cable Glands + Cable #1..#11 + Door Switch EMAS 20A Harness (all cables top-only)
       const pgGlandSvg = (cx: number, yPlate: number, dir: -1 | 1, num: number, active = false, spiral = false) =>
-        `<g transform="translate(${cx} ${yPlate}) scale(1 ${dir === -1 ? 1 : -1})" filter="url(#psh)">` +
+        `<g transform="translate(${cx} ${yPlate}) scale(1 ${dir === -1 ? 1 : -1})">` +
         `<rect x="-19" y="-6" width="38" height="7" rx="1.5" fill="url(#pgNut)" stroke="#334155" stroke-width=".9"/>` +
         `<line x1="-8" y1="-6" x2="-8" y2="1" stroke="#475569" stroke-width=".8"/>` +
         `<line x1="8" y1="-6" x2="8" y2="1" stroke="#475569" stroke-width=".8"/>` +
@@ -3223,13 +3301,13 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<path d="${dispExtLoop} V8" fill="none" stroke="transparent" stroke-width="32"/>` +
           `<rect x="104" y="18" width="28" height="66" fill="transparent"/>` +
           (selW === 'cdisp'
-            ? `<path d="${dispExtLoop}" fill="none" stroke="#ef4444" stroke-width="15" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #ef4444)"/>`
+            ? `<path d="${dispExtLoop}" fill="none" stroke="#ef4444" stroke-width="15" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${dispExtLoop}" fill="none" stroke="#1e293b" stroke-width="9.5" stroke-linecap="round"/>` +
           `<path d="${dispExtLoop}" fill="none" stroke="#64748b" stroke-width="7.2" stroke-linecap="round"/>` +
           `<path d="${dispExtLoop}" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round" opacity=".55" transform="translate(-1.5 -1)"/>` +
           // Female inline Schuko/2-pin trailing socket (فيشة نتاية) wrapped in white insulating tape
-          `<g transform="translate(153 -20)" filter="url(#psh)">` +
+          `<g transform="translate(153 -20)">` +
           `<path d="M-4.5 -18 L-7.5 -7 H7.5 L4.5 -18 Z" fill="#181b20" stroke="#020617" stroke-width=".9"/>` +
           `<path d="M-5.2 -14 H5.2 M-6 -10.5 H6" stroke="#334155" stroke-width=".9"/>` +
           `<rect x="-11.5" y="-7" width="23" height="27" rx="4.5" fill="#181b20" stroke="#020617" stroke-width="1.1"/>` +
@@ -3272,7 +3350,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="168" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'cpwr'
-            ? `<path d="${pwrCableExt}" fill="none" stroke="#ef4444" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #ef4444)"/>`
+            ? `<path d="${pwrCableExt}" fill="none" stroke="#ef4444" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${pwrCableExt}" fill="none" stroke="#1e293b" stroke-width="12" stroke-linecap="round"/>` +
           `<path d="${pwrCableExt}" fill="none" stroke="#64748b" stroke-width="9" stroke-linecap="round"/>` +
@@ -3305,7 +3383,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="238" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'cmot'
-            ? `<path d="${motCableExt}" fill="none" stroke="#c084fc" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #c084fc)"/>`
+            ? `<path d="${motCableExt}" fill="none" stroke="#c084fc" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${motCableExt}" fill="none" stroke="#1e293b" stroke-width="11" stroke-linecap="round"/>` +
           `<path d="${motCableExt}" fill="none" stroke="#64748b" stroke-width="8.2" stroke-linecap="round"/>` +
@@ -3355,7 +3433,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<path d="${doorOutL1Path}" fill="none" stroke="#0c1016" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>` +
           `<path d="${doorOutL1Path}" fill="none" stroke="#ef4444" stroke-width="1.6" opacity="${d.main ? 0.92 : 0.45}" stroke-linecap="round" stroke-linejoin="round"/>` +
           // Physical EMAS 20A Switch Body mounted on RIGHT steel sidewall
-          `<g filter="url(#psh)">` +
+          `<g>` +
           `<rect x="1069" y="1014" width="17" height="54" rx="2" fill="#0f172a" stroke="#475569" stroke-width="1"/>` +
           `<rect x="1047" y="1018" width="22" height="46" rx="2" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1"/>` +
           `<rect x="1032" y="1018" width="15" height="46" rx="2" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>` +
@@ -3386,7 +3464,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="308" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'crope1'
-            ? `<path d="${r1CableExt}" fill="none" stroke="#4ade80" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #4ade80)"/>`
+            ? `<path d="${r1CableExt}" fill="none" stroke="#4ade80" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${r1CableExt}" fill="none" stroke="#0f172a" stroke-width="9.5" stroke-linecap="round"/>` +
           `<path d="${r1CableExt}" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>` +
@@ -3418,7 +3496,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="378" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'crope2'
-            ? `<path d="${r2CableExt}" fill="none" stroke="#4ade80" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #4ade80)"/>`
+            ? `<path d="${r2CableExt}" fill="none" stroke="#4ade80" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${r2CableExt}" fill="none" stroke="#0f172a" stroke-width="9.5" stroke-linecap="round"/>` +
           `<path d="${r2CableExt}" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>` +
@@ -3463,7 +3541,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="448" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'ctherm'
-            ? `<path d="${thCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #facc15)"/>`
+            ? `<path d="${thCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${thCableExt}" fill="none" stroke="#0f172a" stroke-width="9.5" stroke-linecap="round"/>` +
           `<path d="${thCableExt}" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>` +
@@ -3494,7 +3572,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="518" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'ccnt'
-            ? `<path d="${cntCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #facc15)"/>`
+            ? `<path d="${cntCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${cntCableExt}" fill="none" stroke="#0f172a" stroke-width="9.5" stroke-linecap="round"/>` +
           `<path d="${cntCableExt}" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>` +
@@ -3526,7 +3604,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="586" y="-86" width="22" height="182" fill="transparent"/>` +
           (selW === 'cblR'
-            ? `<path d="${blRCableExt}" fill="none" stroke="#60a5fa" stroke-width="14" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #60a5fa)"/>`
+            ? `<path d="${blRCableExt}" fill="none" stroke="#60a5fa" stroke-width="14" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${blRCableExt}" fill="none" stroke="#0f172a" stroke-width="7.2" stroke-linecap="round"/>` +
           `<path d="${blRCableExt}" fill="none" stroke="#334155" stroke-width="5.2" stroke-linecap="round"/>` +
@@ -3555,7 +3633,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="608" y="-86" width="22" height="182" fill="transparent"/>` +
           (selW === 'cblL'
-            ? `<path d="${blLCableExt}" fill="none" stroke="#60a5fa" stroke-width="14" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #60a5fa)"/>`
+            ? `<path d="${blLCableExt}" fill="none" stroke="#60a5fa" stroke-width="14" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${blLCableExt}" fill="none" stroke="#0f172a" stroke-width="7.2" stroke-linecap="round"/>` +
           `<path d="${blLCableExt}" fill="none" stroke="#334155" stroke-width="5.2" stroke-linecap="round"/>` +
@@ -3603,7 +3681,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         `<g>` +
           `<rect x="658" y="-86" width="40" height="182" fill="transparent"/>` +
           (selW === 'ctower'
-            ? `<path d="${twCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #facc15)"/>`
+            ? `<path d="${twCableExt}" fill="none" stroke="#facc15" stroke-width="18" stroke-linecap="round" opacity=".45"/>`
             : '') +
           `<path d="${twCableExt}" fill="none" stroke="#0f172a" stroke-width="10" stroke-linecap="round"/>` +
           `<path d="${twCableExt}" fill="none" stroke="#334155" stroke-width="7.6" stroke-linecap="round"/>` +
@@ -3666,7 +3744,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<g>` +
             `<rect x="${gx - 22}" y="-86" width="44" height="184" fill="transparent"/>` +
             (selW === id
-              ? `<path d="${extD}" fill="none" stroke="#facc15" stroke-width="20" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 8px #facc15)"/>`
+              ? `<path d="${extD}" fill="none" stroke="#facc15" stroke-width="20" stroke-linecap="round" opacity=".45"/>`
               : '') +
             `<path d="${extD}" fill="none" stroke="#475569" stroke-width="11.5" stroke-linecap="round"/>` +
             `<path d="${extD}" fill="none" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round"/>` +
@@ -3741,12 +3819,14 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         'كابل ستيشنات اليمين (جلاند 11)',
       );
 
-      // Slotted duct front teeth / snap-on covers drawn OVER routed wires so cables sit inside the trays
-      o +=
-        `<g pointer-events="none">` +
-        ductSpecsH.map((d0) => ductFrontH(...d0)).join('') +
-        ductSpecsV.map((d0) => ductFrontV(...d0)).join('') +
-        `</g>`;
+      // Slotted duct front teeth / snap-on covers drawn OVER routed wires so cables sit inside the trays (cached bitmap)
+      const ductFrontBmp = getDuctFrontBitmap(ductSpecsH, ductSpecsV, s.showDuctCovers);
+      o += ductFrontBmp
+        ? `<image href="${ductFrontBmp.href}" x="${ductFrontBmp.x}" y="${ductFrontBmp.y}" width="${ductFrontBmp.width}" height="${ductFrontBmp.height}" preserveAspectRatio="none" pointer-events="none"/>`
+        : `<g pointer-events="none">` +
+          ductSpecsH.map((d0) => ductFrontH(...d0)).join('') +
+          ductSpecsV.map((d0) => ductFrontV(...d0)).join('') +
+          `</g>`;
 
       // Open Back-of-Door Assembly next to the cabinet on the right (custom vector SVG matching real components)
       if (s.showDoorBack) {
@@ -3761,7 +3841,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
 
         // Cabinet right-side hinges connecting enclosure (x=1090) to open door (x=1116)
         o +=
-          `<g pointer-events="none" filter="url(#psh)">` +
+          `<g pointer-events="none">` +
           R(1086, 175, 34, 44, 'url(#metal)', 'stroke="#475569" stroke-width="1.2"', 4) +
           R(1098, 165, 10, 64, '#64748b', 'stroke="#1e293b" stroke-width="1"', 3) +
           R(1086, 1110, 34, 44, 'url(#metal)', 'stroke="#475569" stroke-width="1.2"', 4) +
@@ -3864,14 +3944,16 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           `<g>` +
             `<path d="${chmiJacket}" fill="none" stroke="transparent" stroke-width="18"/>` +
             (isChmiSel
-              ? `<path d="${chmiJacket}" fill="none" stroke="#facc15" stroke-width="9.5" stroke-linecap="round" opacity=".45" style="filter:drop-shadow(0 0 6px #facc15)"/>`
+              ? `<path d="${chmiJacket}" fill="none" stroke="#facc15" stroke-width="9.5" stroke-linecap="round" opacity=".45"/>`
               : '') +
             `<path d="${chmiJacket}" fill="none" stroke="#111827" stroke-width="5.2" stroke-linecap="round"/>` +
             `<path d="${chmiJacket}" fill="none" stroke="#475569" stroke-width="1.4" stroke-linecap="round" opacity=".6"/>` +
             `<path d="${hmiPosWire}" fill="none" stroke="#0c1016" stroke-width="3.6" stroke-linecap="round"/>` +
-            `<path d="${hmiPosWire}" fill="none" stroke="${w24PlusCol}" stroke-width="1.6" stroke-linecap="round"/>` +
+            `<path d="${hmiPosWire}" fill="none" stroke="#1e293b" stroke-width="1.8" stroke-linecap="round"/>` +
+            (d.v ? electronDots(s.t, hmiPosWire, 2.2, 16, 36, 'pos') : '') +
             `<path d="${hmiNegWire}" fill="none" stroke="#0c1016" stroke-width="3.6" stroke-linecap="round"/>` +
-            `<path d="${hmiNegWire}" fill="none" stroke="${w024Color}" stroke-width="1.6" stroke-linecap="round"/>` +
+            `<path d="${hmiNegWire}" fill="none" stroke="#1e293b" stroke-width="1.8" stroke-linecap="round"/>` +
+            (d.psu ? electronDots(s.t, hmiNegWire, 2.2, 16, 36, 'neg') : '') +
             slvScaled(1272, 886, '+24', 0.72) +
             slvScaled(1304, 886, '024', 0.72) +
             `</g>`,
@@ -3905,6 +3987,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           id: number,
           paths: string[],
           col: string,
+          live: boolean,
           label: string,
           sleeves: string,
         ) => {
@@ -3921,7 +4004,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
                 ? paths
                     .map(
                       (p) =>
-                        `<path d="${p}" fill="none" stroke="${glowCol}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".52" style="filter:drop-shadow(0 0 6px ${glowCol})"/>`,
+                        `<path d="${p}" fill="none" stroke="${glowCol}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".52"/>`,
                     )
                     .join('')
                 : '') +
@@ -3931,7 +4014,8 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
                     `<path d="${p}" fill="none" stroke="${isCut ? '#ef4444' : '#0c1016'}" ${isCut ? 'stroke-dasharray="4 4"' : ''} stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>` +
                     (isCut
                       ? ''
-                      : `<path d="${p}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`),
+                      : `<path d="${p}" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
+                        (live ? electronDots(s.t, p, 2.5, 18, 38, id === 1033 ? 'neg' : 'pos') : '')),
                 )
                 .join('') +
               sleeves +
@@ -3945,6 +4029,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             1019,
             [p11],
             w11Color,
+            chainOk,
             'سلك 11 — جاي من سلسلة الطوارئ/الحبل → طوارئ الباب 2S1.2 (طرف 1)',
             slvH(1550, 956, '11←X1.11', 0.78, '#ffffff', '#14532d', '#16a34a') +
               slvH(1625, 922, '11', 0.8),
@@ -3953,6 +4038,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             1020,
             [p10Link, p10Latch],
             w10Color,
+            chainOk && !s.es,
             'سلك 10 — خرج طوارئ الباب 2S1.2 (طرف 2) → ستارت (3) وتثبيت الكونتاكتور K1.13',
             slvH(1625, 785, '10', 0.8, '#ffffff', s.es ? '#991b1b' : '#14532d', s.es ? '#dc2626' : '#16a34a') +
               slvH(1666, 882, '10→K1.13', 0.78, '#fefce8', '#713f12', '#ca8a04'),
@@ -3961,6 +4047,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             1021,
             [p9Top, p9Ret],
             w9Color,
+            d.k,
             'سلك 9 — خرج الستارت (4) ولمبة X1 → ملف الكونتاكتور K1.A1',
             slvH(1598, 648, '9', 0.8) + slvH(1468, 936, '9→K1.A1', 0.78),
           ) +
@@ -3968,6 +4055,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             1033,
             [p024],
             w024Color,
+            d.psu,
             'سلك 024 — نيوترال 24V مشترك للشاشة ولمبة الستارت (X2)',
             slvH(1571, 784, '024', 0.78, '#eff6ff', '#1e3a8a', '#3b82f6'),
           ) +
@@ -3995,12 +4083,12 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           .forEach((tc) => {
             o +=
               `<g pointer-events="none">` +
-              `<path d="${tc.d}" fill="none" stroke="${tc.col}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".36" style="filter:drop-shadow(0 0 8px ${tc.col})"/>` +
+              `<path d="${tc.d}" fill="none" stroke="${tc.col}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".36"/>` +
               `<path d="${tc.d}" fill="none" stroke="${tc.col}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>` +
-              `<path d="${tc.d}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="7 9" stroke-linecap="round" style="${pulseOffset}"/>` +
-              `<circle cx="${tc.endA[0]}" cy="${tc.endA[1]}" r="8" fill="${tc.col}" fill-opacity=".28" stroke="${tc.col}" stroke-width="2" style="filter:drop-shadow(0 0 6px ${tc.col})"/>` +
+              `<path class="w-flow-trace" data-flow="css" d="${tc.d}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="8 12" stroke-linecap="butt"/>` +
+              `<circle cx="${tc.endA[0]}" cy="${tc.endA[1]}" r="8" fill="${tc.col}" fill-opacity=".28" stroke="${tc.col}" stroke-width="2"/>` +
               `<circle cx="${tc.endA[0]}" cy="${tc.endA[1]}" r="3.5" fill="#ffffff"/>` +
-              `<circle cx="${tc.endB[0]}" cy="${tc.endB[1]}" r="8" fill="${tc.col}" fill-opacity=".28" stroke="${tc.col}" stroke-width="2" style="filter:drop-shadow(0 0 6px ${tc.col})"/>` +
+              `<circle cx="${tc.endB[0]}" cy="${tc.endB[1]}" r="8" fill="${tc.col}" fill-opacity=".28" stroke="${tc.col}" stroke-width="2"/>` +
               `<circle cx="${tc.endB[0]}" cy="${tc.endB[1]}" r="3.5" fill="#ffffff"/>` +
               `</g>`;
           });
@@ -4030,13 +4118,13 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           if (tracePath) {
             o +=
               `<g pointer-events="none">` +
-              `<path d="${tracePath}" fill="none" stroke="${tw.col}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".36" style="filter:drop-shadow(0 0 7px ${tw.col})"/>` +
+              `<path d="${tracePath}" fill="none" stroke="${tw.col}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".36"/>` +
               `<path d="${tracePath}" fill="none" stroke="${tw.col}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>` +
-              `<path d="${tracePath}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="6 8" stroke-linecap="round" style="${pulseOffset}"/>` +
+              `<path class="w-flow-trace" data-flow="css" d="${tracePath}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="8 12" stroke-linecap="butt"/>` +
               tw.pts
                 .map(
                   (pt) =>
-                    `<circle cx="${pt.x}" cy="${pt.y}" r="7.5" fill="${tw.col}" fill-opacity=".32" stroke="${tw.col}" stroke-width="2" style="filter:drop-shadow(0 0 6px ${tw.col})"/>` +
+                    `<circle cx="${pt.x}" cy="${pt.y}" r="7.5" fill="${tw.col}" fill-opacity=".32" stroke="${tw.col}" stroke-width="2"/>` +
                     `<circle cx="${pt.x}" cy="${pt.y}" r="3.2" fill="#ffffff"/>`,
                 )
                 .join('') +

@@ -60,6 +60,64 @@ interface CamBox {
   h: number;
 }
 
+interface StageMetrics {
+  sw: number;
+  sh: number;
+  ox: number;
+  oy: number;
+  padX: number;
+  padY: number;
+}
+
+function computeStageMetrics(sw: number, sh: number): StageMetrics {
+  if (sw <= 0 || sh <= 0) {
+    return { sw: 0, sh: 0, ox: 0, oy: 0, padX: 0, padY: 0 };
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const isMobile = sw <= 768 || (typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
+  const targetOverscan = isMobile ? 0.26 : 0.34;
+  const maxTexPx = isMobile ? 2560 : 3200;
+  const maxOx = Math.max(0.12, (maxTexPx / dpr / sw - 1) / 2);
+  const maxOy = Math.max(0.12, (maxTexPx / dpr / sh - 1) / 2);
+  const ox = Math.min(targetOverscan, maxOx);
+  const oy = Math.min(targetOverscan, maxOy);
+  return {
+    sw,
+    sh,
+    ox,
+    oy,
+    padX: Math.round(sw * ox),
+    padY: Math.round(sh * oy),
+  };
+}
+
+function computeOverscanBox(cam: CamBox, m: StageMetrics) {
+  if (m.sw <= 0 || m.sh <= 0 || cam.w <= 0 || cam.h <= 0) {
+    return {
+      scale: 1,
+      vis: cam,
+      vb: cam,
+    };
+  }
+  const scale = Math.min(m.sw / cam.w, m.sh / cam.h);
+  const visW = m.sw / scale;
+  const visH = m.sh / scale;
+  const visX = cam.x - (visW - cam.w) / 2;
+  const visY = cam.y - (visH - cam.h) / 2;
+  const effOx = m.padX / m.sw;
+  const effOy = m.padY / m.sh;
+  return {
+    scale,
+    vis: { x: visX, y: visY, w: visW, h: visH },
+    vb: {
+      x: visX - effOx * visW,
+      y: visY - effOy * visH,
+      w: visW * (1 + 2 * effOx),
+      h: visH * (1 + 2 * effOy),
+    },
+  };
+}
+
 const FAULT_OPTIONS: Array<{ value: FaultCode; label: string }> = [
   { value: '', label: 'من غير أعطال' },
   { value: 'psu', label: 'عطل: الباور سبلاي' },
@@ -127,6 +185,9 @@ function reconcileChildren(target: Node, source: Node) {
         target.replaceChild(srcChild.cloneNode(true), tgtChild);
         continue;
       }
+      if (tgtChild.tagName === 'defs' && tgtChild.childNodes.length > 0) {
+        continue;
+      }
       syncAttributes(tgtChild, srcChild);
       reconcileChildren(tgtChild, srcChild);
     }
@@ -184,17 +245,47 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     r2: boolean;
   } | null>(null);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const panWrapRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const overlaySvgRef = useRef<SVGSVGElement | null>(null);
+  const flowLayerRef = useRef<SVGGElement | null>(null);
+  const activeDownElRef = useRef<Element | null>(null);
+  const activeDownKeyRef = useRef<string | null>(null);
+  const flowElsRef = useRef<Array<{ el: SVGPathElement; div: number; mod: number }>>([]);
+  const [stageMetrics, setStageMetrics] = useState<StageMetrics>({
+    sw: 0,
+    sh: 0,
+    ox: 0,
+    oy: 0,
+    padX: 0,
+    padY: 0,
+  });
+  const stageMetricsRef = useRef<StageMetrics>(stageMetrics);
+  stageMetricsRef.current = stageMetrics;
+  const camRef = useRef<CamBox>(cam);
+  camRef.current = cam;
   const ptsRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const gestureRef = useRef<{
     moved: number;
     key: string | null;
     held: boolean;
+    pinched: boolean;
     timer: number | null;
-  }>({ moved: 0, key: null, held: false, timer: null });
+  }>({ moved: 0, key: null, held: false, pinched: false, timer: null });
   const pendingTapRef = useRef<{ key: string; timer: number } | null>(null);
-  const panFrameRef = useRef<number | null>(null);
-  const panUpdateRef = useRef<CamBox | null>(null);
+  const panGpuRef = useRef<{
+    active: boolean;
+    stageRect: DOMRect;
+    metrics: StageMetrics;
+    startVis: CamBox;
+    startScale: number;
+    tx: number;
+    ty: number;
+    scale: number;
+    lastRebaseAt: number;
+    wheelTimer: number | null;
+  } | null>(null);
   const simRef = useRef(sim);
   simRef.current = sim;
 
@@ -214,12 +305,39 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   useEffect(() => () => clearPendingTap(), [clearPendingTap]);
   useEffect(
     () => () => {
-      if (panFrameRef.current !== null) {
-        window.cancelAnimationFrame(panFrameRef.current);
+      const g = panGpuRef.current;
+      if (g?.wheelTimer !== null && g?.wheelTimer !== undefined) {
+        window.clearTimeout(g.wheelTimer);
       }
+      panGpuRef.current = null;
+      if (activeDownElRef.current) {
+        activeDownElRef.current.classList.remove('down');
+        activeDownElRef.current = null;
+      }
+      activeDownKeyRef.current = null;
     },
     [],
   );
+
+  useLayoutEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const measure = () => {
+      const r = stageEl.getBoundingClientRect();
+      const sw = Math.round(r.width);
+      const sh = Math.round(r.height);
+      if (sw <= 0 || sh <= 0) return;
+      setStageMetrics((prev) => {
+        if (prev.sw === sw && prev.sh === sh) return prev;
+        return computeStageMetrics(sw, sh);
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(stageEl);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     industrialAudio.setEnabled(soundOn);
@@ -232,31 +350,208 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
   useEffect(() => () => industrialAudio.dispose(), []);
 
-  const fitView = useCallback((viewId: SimViewId, doorOpen?: boolean) => {
-    const v = SIM_VIEWS[viewId];
-    const w = viewId === 'panel' && !(doorOpen ?? simRef.current.showDoorBack) ? 1100 : v.w;
-    const topPad = viewId === 'panel' ? 90 : 0;
-    setCam({ x: 0, y: -topPad, w, h: v.h + topPad });
+  const cancelGpuTransform = useCallback(() => {
+    const g = panGpuRef.current;
+    if (g?.wheelTimer !== null && g?.wheelTimer !== undefined) {
+      window.clearTimeout(g.wheelTimer);
+    }
+    panGpuRef.current = null;
+    const wrap = panWrapRef.current;
+    if (wrap) {
+      wrap.style.transform = 'translate3d(0px, 0px, 0)';
+    }
   }, []);
+
+  const beginGpuTransform = useCallback(() => {
+    const stageEl = stageRef.current;
+    const wrap = panWrapRef.current;
+    const m = stageMetricsRef.current;
+    if (!stageEl || !wrap || m.sw <= 0 || m.sh <= 0) return null;
+    if (panGpuRef.current?.active) return panGpuRef.current;
+    const rect = stageEl.getBoundingClientRect();
+    const box = computeOverscanBox(camRef.current, m);
+    const g = {
+      active: true,
+      stageRect: rect,
+      metrics: m,
+      startVis: box.vis,
+      startScale: box.scale,
+      tx: 0,
+      ty: 0,
+      scale: 1,
+      lastRebaseAt: performance.now(),
+      wheelTimer: null as number | null,
+    };
+    panGpuRef.current = g;
+    return g;
+  }, []);
+
+  const applyGpuTransform = useCallback((g: NonNullable<typeof panGpuRef.current>) => {
+    const wrap = panWrapRef.current;
+    if (!wrap) return;
+    wrap.style.transform = `translate3d(${g.tx}px, ${g.ty}px, 0) scale(${g.scale})`;
+  }, []);
+
+  const rebaseGpuTransform = useCallback((syncState: boolean) => {
+    const g = panGpuRef.current;
+    const el = svgRef.current;
+    const wrap = panWrapRef.current;
+    if (!g) return null;
+    const nextCam: CamBox = {
+      x: g.startVis.x + (0 - g.tx) / (g.scale * g.startScale),
+      y: g.startVis.y + (0 - g.ty) / (g.scale * g.startScale),
+      w: g.startVis.w / g.scale,
+      h: g.startVis.h / g.scale,
+    };
+    const nextBox = computeOverscanBox(nextCam, g.metrics);
+    const vbStr = `${nextBox.vb.x} ${nextBox.vb.y} ${nextBox.vb.w} ${nextBox.vb.h}`;
+    if (el) {
+      el.setAttribute('viewBox', vbStr);
+    }
+    if (overlaySvgRef.current) {
+      overlaySvgRef.current.setAttribute('viewBox', vbStr);
+    }
+    if (wrap) {
+      wrap.style.transform = 'translate3d(0px, 0px, 0)';
+    }
+    g.startVis = nextBox.vis;
+    g.startScale = nextBox.scale;
+    g.tx = 0;
+    g.ty = 0;
+    g.scale = 1;
+    g.lastRebaseAt = performance.now();
+    camRef.current = nextCam;
+    if (syncState) {
+      setCam(nextCam);
+    }
+    return nextCam;
+  }, []);
+
+  const commitGpuTransform = useCallback(
+    (syncState = true) => {
+      const g = panGpuRef.current;
+      if (!g) return;
+      if (g.wheelTimer !== null) {
+        window.clearTimeout(g.wheelTimer);
+        g.wheelTimer = null;
+      }
+      const nextCam = rebaseGpuTransform(false);
+      panGpuRef.current = null;
+      const wrap = panWrapRef.current;
+      if (wrap) {
+        wrap.style.transform = 'translate3d(0px, 0px, 0)';
+      }
+      if (syncState && nextCam) {
+        setCam(nextCam);
+      }
+    },
+    [rebaseGpuTransform],
+  );
+
+  const scheduleRebaseIfNeeded = useCallback(
+    (g: NonNullable<typeof panGpuRef.current>, isWheel = false) => {
+      const { sw, sh, padX, padY } = g.metrics;
+      const remLeft = g.scale * padX - g.tx;
+      const remRight = g.tx + g.scale * (sw + padX) - sw;
+      const remTop = g.scale * padY - g.ty;
+      const remBottom = g.ty + g.scale * (sh + padY) - sh;
+
+      const minRem = Math.min(remLeft, remRight, remTop, remBottom);
+      const threshX = Math.min(24, padX * 0.16);
+      const threshY = Math.min(24, padY * 0.16);
+      const nearEdge =
+        remLeft < threshX ||
+        remRight < threshX ||
+        remTop < threshY ||
+        remBottom < threshY;
+
+      const now = performance.now();
+      if (minRem < 4 || (nearEdge && now - g.lastRebaseAt > 180)) {
+        rebaseGpuTransform(false);
+      }
+
+      if (isWheel) {
+        if (g.wheelTimer !== null) window.clearTimeout(g.wheelTimer);
+        g.wheelTimer = window.setTimeout(() => {
+          commitGpuTransform(true);
+        }, 160);
+      }
+    },
+    [commitGpuTransform, rebaseGpuTransform],
+  );
+
+  const fitView = useCallback(
+    (viewId: SimViewId, doorOpen?: boolean) => {
+      cancelGpuTransform();
+      const v = SIM_VIEWS[viewId];
+      const w = viewId === 'panel' && !(doorOpen ?? simRef.current.showDoorBack) ? 1100 : v.w;
+      const topPad = viewId === 'panel' ? 90 : 0;
+      const next = { x: 0, y: -topPad, w, h: v.h + topPad };
+      camRef.current = next;
+      setCam(next);
+    },
+    [cancelGpuTransform],
+  );
 
   const switchView = useCallback(
     (viewId: SimViewId) => {
       clearPendingTap();
+      if (activeDownElRef.current) {
+        activeDownElRef.current.classList.remove('down');
+        activeDownElRef.current = null;
+      }
+      activeDownKeyRef.current = null;
       setSim((prev) => ({ ...prev, view: viewId, selectedWire: null }));
       fitView(viewId);
     },
     [clearPendingTap, fitView],
   );
 
-  // 200ms mobile clock / 80ms desktop clock for stable low-powered devices
+  // Simulation clock runs identically regardless of touch, pan, pinch, or wheel interaction
   useEffect(() => {
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
     const clockStep = isMobile ? 200 : 80;
     const id = window.setInterval(() => {
-      if (document.hidden || gestureRef.current.moved > 10) return;
+      if (document.hidden) return;
+      const cur = simRef.current;
+      if (cur.paused) return;
+
+      // Fast pre-check: reuse cached derivedRef and skip React setSim dispatch when quiescent
+      const anyHelp = cur.sts.some((_, i) => stPlcSig(cur, i).help);
+      const dCur = derivedRef.current;
+      const anyStt =
+        dCur.v &&
+        dCur.plcRun &&
+        dCur.pcLink &&
+        dCur.plcLink &&
+        cur.sts.some((_, i) => {
+          const sg = stPlcSig(cur, i);
+          return sg.es || sg.stop || (sg.help && (cur.hlp || 0) >= 5000);
+        });
+      const kNext = !dCur.chainOk ? false : cur.k;
+      const reqNext = !kNext || cur.hot ? false : cur.req;
+      const ivProbe = { ...cur, k: kNext, req: reqNext, iv: { ...cur.iv, P: cur.iv.P } };
+      const dProbe = kNext === cur.k && reqNext === cur.req ? dCur : derive(ivProbe);
+      ivStep(ivProbe, clockStep, dProbe);
+
+      const isQuiescent =
+        cur.start <= 0 &&
+        cur.bell <= 0 &&
+        !anyHelp &&
+        (cur.hlp || 0) === 0 &&
+        !anyStt &&
+        kNext === cur.k &&
+        reqNext === cur.req &&
+        cur.pr === dProbe.run &&
+        ivProbe.iv.hz === cur.iv.hz &&
+        ivProbe.iv.bop === cur.iv.bop &&
+        !(ivProbe.iv.hz > 0.3 && (cur.view === 'line' || dProbe.move));
+
+      if (isQuiescent) return;
+
       setSim((prev) => {
         if (prev.paused) return prev;
-        const dt = prev.paused ? 0 : clockStep;
+        const dt = clockStep;
         const next: SimState = {
           ...prev,
           iv: { ...prev.iv, P: { ...prev.iv.P } },
@@ -277,10 +572,13 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             }
           });
         }
+        const prevK = next.k;
+        const prevReq = next.req;
         if (!dPre.chainOk) next.k = false;
         if (!next.k || next.hot) next.req = false;
 
-        const d = derive(next);
+        // Avoid redundant second derive() when safety/request flags didn't change
+        const d = next.k === prevK && next.req === prevReq ? dPre : derive(next);
         if (next.pr !== undefined && next.pr !== d.run) {
           next.bell = Math.max(next.bell, 3000);
         }
@@ -753,36 +1051,56 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
   const zoom = useCallback(
     (factor: number, cx?: number, cy?: number) => {
+      commitGpuTransform(false);
+      const stageEl = stageRef.current;
       const el = svgRef.current;
+      const m = stageMetricsRef.current;
       const viewDef = SIM_VIEWS[simRef.current.view];
-      if (!el) return;
-      const ctm = el.getScreenCTM();
-      if (!ctm) return;
-      const rect = el.getBoundingClientRect();
-      const pt = new DOMPoint(cx ?? rect.x + rect.width / 2, cy ?? rect.y + rect.height / 2).matrixTransform(
-        ctm.inverse(),
-      );
-      const vb = el.viewBox.baseVal;
-      const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, vb.width * factor));
-      const ratio = w / vb.width;
-      const next = {
-        x: pt.x - (pt.x - vb.x) * ratio,
-        y: pt.y - (pt.y - vb.y) * ratio,
+      if (!stageEl || !el || m.sw <= 0 || m.sh <= 0) return;
+      const rect = stageEl.getBoundingClientRect();
+      const box = computeOverscanBox(camRef.current, m);
+      const lx = (cx ?? rect.left + rect.width / 2) - rect.left;
+      const ly = (cy ?? rect.top + rect.height / 2) - rect.top;
+      const ptX = box.vis.x + lx / box.scale;
+      const ptY = box.vis.y + ly / box.scale;
+      const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, box.vis.w * factor));
+      const ratio = w / box.vis.w;
+      const next: CamBox = {
+        x: ptX - (ptX - box.vis.x) * ratio,
+        y: ptY - (ptY - box.vis.y) * ratio,
         w,
-        h: vb.height * ratio,
+        h: box.vis.h * ratio,
       };
-      el.setAttribute('viewBox', `${next.x} ${next.y} ${next.w} ${next.h}`);
-      panUpdateRef.current = next;
-      if (panFrameRef.current === null) {
-        panFrameRef.current = window.requestAnimationFrame(() => {
-          panFrameRef.current = null;
-          const pending = panUpdateRef.current;
-          panUpdateRef.current = null;
-          if (pending) setCam(pending);
-        });
+      const nextBox = computeOverscanBox(next, m);
+      const vbStr = `${nextBox.vb.x} ${nextBox.vb.y} ${nextBox.vb.w} ${nextBox.vb.h}`;
+      el.setAttribute('viewBox', vbStr);
+      if (overlaySvgRef.current) {
+        overlaySvgRef.current.setAttribute('viewBox', vbStr);
+      }
+      camRef.current = next;
+      setCam(next);
+    },
+    [commitGpuTransform],
+  );
+
+  const clearDownVisual = useCallback(() => {
+    if (activeDownElRef.current) {
+      activeDownElRef.current.classList.remove('down');
+      activeDownElRef.current = null;
+    }
+    activeDownKeyRef.current = null;
+  }, []);
+
+  const setDownVisual = useCallback(
+    (el: Element | null, key: string | null) => {
+      clearDownVisual();
+      if (el && key) {
+        el.classList.add('down');
+        activeDownElRef.current = el;
+        activeDownKeyRef.current = key;
       }
     },
-    [],
+    [clearDownVisual],
   );
 
   const releaseTouch = useCallback(() => {
@@ -790,8 +1108,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       window.clearTimeout(gestureRef.current.timer);
       gestureRef.current.timer = null;
     }
-    setSim((prev) => (prev.down ? { ...prev, down: '' } : prev));
-  }, []);
+    clearDownVisual();
+  }, [clearDownVisual]);
 
   const derived = useMemo(() => derive(sim), [sim]);
   const diagnostic = useMemo(() => diag(sim, derived), [sim, derived]);
@@ -857,21 +1175,142 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     [sim, derived],
   );
 
-  const svgContent = useMemo(() => {
+  const derivedRef = useRef(derived);
+  derivedRef.current = derived;
+  const diagnosticRef = useRef(diagnostic);
+  diagnosticRef.current = diagnostic;
+
+  const activeOverscan = useMemo(
+    () => computeOverscanBox(cam, stageMetrics),
+    [cam, stageMetrics],
+  );
+  const isLodOverview = activeOverscan.vis.w > 420;
+
+  // Structural signature excludes clock ticks (t) & non-visible micro-deltas so static 7,500+ node views never re-parse
+  const structKey = useMemo(() => {
+    const { t: _t, mot, pos, down: _down, paused: _paused, pr: _pr, start, bell, hlp, iv, stt, ...rest } = sim;
+    const { ot: _ot, hz, ...ivRest } = iv;
+    const motionPart =
+      sim.view === 'line'
+        ? `${mot.toFixed(3)}|${pos.toFixed(6)}`
+        : `${limHit(pos) ? 1 : 0}`;
+    return JSON.stringify({
+      ...rest,
+      iv: { ...ivRest, hz: Number(hz.toFixed(1)) },
+      stt: stt.map((x) => Math.floor(x)),
+      sOn: start > 0,
+      bOn: bell > 0,
+      hOn: hlp >= 5000,
+      mot: motionPart,
+      lod: isLodOverview,
+      hl: [diagnostic[2], diagnostic[3]],
+      d: derived,
+    });
+  }, [sim, isLodOverview, diagnostic, derived]);
+
+  const hlBox = useMemo(() => {
     const viewDef = SIM_VIEWS[sim.view];
-    let bodySvg = SIM_SVG_DEFS + viewDef.draw(sim, derived, cam.w);
-    const hlBox = !sim.hidden && diagnostic[2] === sim.view ? viewDef.box(diagnostic[3]) : null;
-    if (hlBox) {
-      bodySvg += `<rect class="hl" x="${hlBox[0] - 8}" y="${hlBox[1] - 8}" width="${hlBox[2] + 16}" height="${hlBox[3] + 16}" rx="12" pointer-events="none"/>`;
-    }
-    return bodySvg;
-  }, [sim, derived, cam.w, diagnostic]);
+    return !sim.hidden && diagnostic[2] === sim.view ? viewDef.box(diagnostic[3]) : null;
+  }, [sim.hidden, sim.view, diagnostic]);
+
+  const svgContent = useMemo(() => {
+    const curSim = simRef.current;
+    const viewDef = SIM_VIEWS[curSim.view];
+    const lodCamW = isLodOverview ? 1000 : 100;
+    return SIM_SVG_DEFS + viewDef.draw(curSim, derivedRef.current, lodCamW);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [structKey]);
 
   useLayoutEffect(() => {
-    if (svgRef.current) {
-      patchSvg(svgRef.current, svgContent);
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+    patchSvg(svgEl, svgContent);
+
+    // Move animated wire pulses onto the independent overlay SVG layer so base layer stays frozen in GPU memory
+    const flowLayer = flowLayerRef.current;
+    const nextFlows: Array<{ el: SVGPathElement; div: number; mod: number }> = [];
+    const tNow = simRef.current.t;
+    if (flowLayer) {
+      flowLayer.textContent = '';
+      const baseCtm = svgEl.getCTM();
+      const baseInv = baseCtm ? baseCtm.inverse() : null;
+      const srcFlows = svgEl.querySelectorAll<SVGPathElement>('[data-flow]');
+      for (let i = 0; i < srcFlows.length; i++) {
+        const src = srcFlows[i];
+        const flowAttr = src.getAttribute('data-flow') || '40:13';
+        const isCssFlow = flowAttr === 'css';
+        const clone = src.cloneNode(true) as SVGPathElement;
+        clone.style.display = '';
+        if (!isCssFlow) {
+          const parts = flowAttr.split(':');
+          const div = Number(parts[0]) || 40;
+          const mod = Number(parts[1]) || 13;
+          clone.style.strokeDashoffset = `${-(tNow / div) % mod}`;
+          if (baseInv) {
+            const elCtm = src.getCTM();
+            if (elCtm) {
+              const rel = baseInv.multiply(elCtm);
+              const isIdent =
+                Math.abs(rel.a - 1) < 1e-4 &&
+                Math.abs(rel.b) < 1e-4 &&
+                Math.abs(rel.c) < 1e-4 &&
+                Math.abs(rel.d - 1) < 1e-4 &&
+                Math.abs(rel.e) < 1e-3 &&
+                Math.abs(rel.f) < 1e-3;
+              if (!isIdent) {
+                clone.setAttribute(
+                  'transform',
+                  `matrix(${rel.a.toFixed(4)} ${rel.b.toFixed(4)} ${rel.c.toFixed(4)} ${rel.d.toFixed(4)} ${rel.e.toFixed(3)} ${rel.f.toFixed(3)})`,
+                );
+              }
+            }
+          }
+          nextFlows.push({ el: clone, div, mod });
+        } else if (baseInv) {
+          const elCtm = src.getCTM();
+          if (elCtm) {
+            const rel = baseInv.multiply(elCtm);
+            const isIdent =
+              Math.abs(rel.a - 1) < 1e-4 &&
+              Math.abs(rel.b) < 1e-4 &&
+              Math.abs(rel.c) < 1e-4 &&
+              Math.abs(rel.d - 1) < 1e-4 &&
+              Math.abs(rel.e) < 1e-3 &&
+              Math.abs(rel.f) < 1e-3;
+            if (!isIdent) {
+              clone.setAttribute(
+                'transform',
+                `matrix(${rel.a.toFixed(4)} ${rel.b.toFixed(4)} ${rel.c.toFixed(4)} ${rel.d.toFixed(4)} ${rel.e.toFixed(3)} ${rel.f.toFixed(3)})`,
+              );
+            }
+          }
+        }
+        flowLayer.appendChild(clone);
+        src.style.display = 'none';
+      }
+    }
+    flowElsRef.current = nextFlows;
+
+    // Preserve direct-DOM pressed feedback across simulation ticks without triggering React state
+    if (activeDownKeyRef.current) {
+      const target = svgEl.querySelector(`[data-k="${activeDownKeyRef.current}"]`);
+      if (target) {
+        target.classList.add('down');
+        activeDownElRef.current = target;
+      }
     }
   }, [svgContent]);
+
+  // Lightweight direct DOM update for flowing wire dashes on every clock tick (0 XML parsing, 0 tree diff)
+  useLayoutEffect(() => {
+    const flows = flowElsRef.current;
+    if (!flows.length) return;
+    const tNow = sim.t;
+    for (let i = 0; i < flows.length; i++) {
+      const f = flows[i];
+      f.el.style.strokeDashoffset = `${-(tNow / f.div) % f.mod}`;
+    }
+  }, [sim.t]);
 
   const viewNames: Record<string, string> = {
     panel: 'جوه اللوحة',
@@ -1044,7 +1483,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       )}
 
       {/* Interactive Pan/Zoom SVG Stage */}
-      <div className="sim-stage-bg relative flex-1 min-h-0 overflow-hidden">
+      <div ref={stageRef} className="sim-stage-bg relative flex-1 min-h-0 overflow-hidden">
         {sim.view === 'panel' && (
           <div className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-slate-300/90 drop-shadow">
             ضغطة: تشغيل/تنوير سلك · ضغطتين: فتح/فك فيشة · مطوّلة: المعلومات
@@ -1091,185 +1530,296 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           </div>
         )}
 
-        <svg
-          ref={svgRef}
-          className="sim-svg"
-          viewBox={`${cam.x} ${cam.y} ${cam.w} ${cam.h}`}
-          aria-label="المحاكي"
-          onPointerDown={(e) => {
-            const el = svgRef.current;
-            if (!el) return;
-            const pts = ptsRef.current;
-            if (!pts.size) {
-              gestureRef.current.moved = 0;
-              gestureRef.current.held = false;
-              const hit = (e.target as Element).closest('[data-k]') as HTMLElement | null;
-              const k = hit?.dataset.k ?? null;
-              gestureRef.current.key = k;
-              if (k) {
-                const isCableKey =
-                  /^pw\d+$/.test(k) ||
-                  k === 'cpwr' ||
-                  k === 'cdisp' ||
-                  k === 'cmot' ||
-                  k === 'crope1' ||
-                  k === 'crope2' ||
-                  k === 'ctherm' ||
-                  k === 'ccnt' ||
-                  k === 'cblR' ||
-                  k === 'cblL' ||
-                  k === 'ctower' ||
-                  k === 'cstL' ||
-                  k === 'cstR' ||
-                  k === 'cdoor' ||
-                  k === 'chmi24' ||
-                  k === 'ceth1' ||
-                  k === 'ceth2' ||
-                  k === 'ceth3' ||
-                  k === 'cdp' ||
-                  k === 'cswp' ||
-                  k === 'cpw' ||
-                  k === 'adp';
-                if (!isCableKey) {
-                  setSim((prev) => ({ ...prev, down: k }));
-                }
-                gestureRef.current.timer = window.setTimeout(() => {
-                  if (gestureRef.current.moved <= 10) {
-                    gestureRef.current.held = true;
-                    clearPendingTap();
-                    releaseTouch();
-                    if (isCableKey) {
-                      setSim((prev) => ({ ...prev, selectedWire: k }));
-                    }
-                    openInfoForKey(k);
-                  }
-                }, 480);
-              }
-            } else {
-              releaseTouch();
-            }
-            pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            el.setPointerCapture(e.pointerId);
+        <div
+          ref={panWrapRef}
+          className="absolute inset-0"
+          style={{
+            transformOrigin: '0 0',
+            willChange: 'transform',
+            transform: 'translate3d(0px, 0px, 0)',
           }}
-          onPointerMove={(e) => {
-            const pts = ptsRef.current;
-            const p = pts.get(e.pointerId);
-            if (!p) return;
-            const n = { x: e.clientX, y: e.clientY };
-            if (pts.size === 2) {
-              const other = [...pts.entries()].find(([id]) => id !== e.pointerId)?.[1];
-              if (other) {
-                const a = Math.hypot(p.x - other.x, p.y - other.y);
-                const b = Math.hypot(n.x - other.x, n.y - other.y);
-                if (a && b) zoom(a / b, (n.x + other.x) / 2, (n.y + other.y) / 2);
+        >
+          <svg
+            ref={svgRef}
+            className="sim-svg"
+            viewBox={`${activeOverscan.vb.x} ${activeOverscan.vb.y} ${activeOverscan.vb.w} ${activeOverscan.vb.h}`}
+            style={
+              stageMetrics.sw > 0 && stageMetrics.sh > 0
+                ? {
+                    position: 'absolute',
+                    left: -stageMetrics.padX,
+                    top: -stageMetrics.padY,
+                    width: stageMetrics.sw + 2 * stageMetrics.padX,
+                    height: stageMetrics.sh + 2 * stageMetrics.padY,
+                    willChange: 'transform',
+                  }
+                : { willChange: 'transform' }
+            }
+            aria-label="المحاكي"
+            onPointerDown={(e) => {
+              const el = svgRef.current;
+              if (!el) return;
+              const pts = ptsRef.current;
+              if (panGpuRef.current?.wheelTimer !== null && panGpuRef.current?.wheelTimer !== undefined) {
+                commitGpuTransform(true);
               }
-              gestureRef.current.moved = 99;
-            } else {
-              gestureRef.current.moved += Math.abs(n.x - p.x) + Math.abs(n.y - p.y);
-              if (gestureRef.current.moved > 10) {
-                releaseTouch();
-                const ctm = svgRef.current?.getScreenCTM();
-                if (ctm && ctm.a !== 0) {
-                  const k = 1 / ctm.a;
-                  const el = svgRef.current;
-                  const vb = el?.viewBox.baseVal;
-                  if (el && vb) {
-                    const next = {
-                      x: vb.x - (n.x - p.x) * k,
-                      y: vb.y - (n.y - p.y) * k,
-                      w: vb.width,
-                      h: vb.height,
-                    };
-                    el.setAttribute('viewBox', `${next.x} ${next.y} ${next.w} ${next.h}`);
-                    panUpdateRef.current = next;
-                    if (panFrameRef.current === null) {
-                      panFrameRef.current = window.requestAnimationFrame(() => {
-                        panFrameRef.current = null;
-                        const pending = panUpdateRef.current;
-                        panUpdateRef.current = null;
-                        if (pending) setCam(pending);
-                      });
+              if (!pts.size) {
+                gestureRef.current.moved = 0;
+                gestureRef.current.held = false;
+                gestureRef.current.pinched = false;
+                const hit = (e.target as Element).closest('[data-k]') as HTMLElement | null;
+                const k = hit?.dataset.k ?? null;
+                gestureRef.current.key = k;
+                if (k) {
+                  const isCableKey =
+                    /^pw\d+$/.test(k) ||
+                    k === 'cpwr' ||
+                    k === 'cdisp' ||
+                    k === 'cmot' ||
+                    k === 'crope1' ||
+                    k === 'crope2' ||
+                    k === 'ctherm' ||
+                    k === 'ccnt' ||
+                    k === 'cblR' ||
+                    k === 'cblL' ||
+                    k === 'ctower' ||
+                    k === 'cstL' ||
+                    k === 'cstR' ||
+                    k === 'cdoor' ||
+                    k === 'chmi24' ||
+                    k === 'ceth1' ||
+                    k === 'ceth2' ||
+                    k === 'ceth3' ||
+                    k === 'cdp' ||
+                    k === 'cswp' ||
+                    k === 'cpw' ||
+                    k === 'adp';
+                  if (!isCableKey && hit) {
+                    setDownVisual(hit, k);
+                  }
+                  gestureRef.current.timer = window.setTimeout(() => {
+                    if (gestureRef.current.moved <= 10 && !gestureRef.current.pinched) {
+                      gestureRef.current.held = true;
+                      clearPendingTap();
+                      releaseTouch();
+                      if (isCableKey) {
+                        setSim((prev) => ({ ...prev, selectedWire: k }));
+                      }
+                      openInfoForKey(k);
                     }
-                  }
-                }
-              }
-            }
-            pts.set(e.pointerId, n);
-          }}
-          onPointerUp={(e) => {
-            ptsRef.current.delete(e.pointerId);
-            releaseTouch();
-            if (!ptsRef.current.size) {
-              gestureRef.current.moved = 0;
-            }
-            if (!ptsRef.current.size && gestureRef.current.moved <= 10 && !gestureRef.current.held) {
-              const k = gestureRef.current.key;
-              if (!k) {
-                if (simRef.current.selectedWire) {
-                  setSim((prev) => ({ ...prev, selectedWire: null }));
-                }
-                return;
-              }
-              if (
-                simRef.current.view === 'panel' &&
-                (k === 'f1' ||
-                  k === 'f2' ||
-                  k === 'r1' ||
-                  k === 'r2' ||
-                  k === 'r3' ||
-                  k === 'r4' ||
-                  k === 'k1' ||
-                  k === 'psu' ||
-                  k === 'inv' ||
-                  k === 'plg' ||
-                  k === 'sk' ||
-                  k === 'sw' ||
-                  k === 'pc' ||
-                  k === 'ceth1' ||
-                  k === 'ceth2' ||
-                  k === 'ceth3' ||
-                  k === 'cdp' ||
-                  k === 'cswp' ||
-                  k === 'cpw' ||
-                  k === 'adp' ||
-                  k === 'cdoor')
-              ) {
-                if (pendingTapRef.current && pendingTapRef.current.key === k) {
-                  clearPendingTap();
-                  handlePanelDoubleAction(k);
-                } else {
-                  if (pendingTapRef.current) {
-                    const prevKey = pendingTapRef.current.key;
-                    clearPendingTap();
-                    handleAction(prevKey);
-                  }
-                  pendingTapRef.current = {
-                    key: k,
-                    timer: window.setTimeout(() => {
-                      pendingTapRef.current = null;
-                      handleAction(k);
-                    }, 320),
-                  };
+                  }, 480);
                 }
               } else {
+                gestureRef.current.pinched = true;
+                gestureRef.current.moved = 99;
                 clearPendingTap();
-                handleAction(k);
+                releaseTouch();
               }
-            }
-          }}
-          onPointerCancel={(e) => {
-            ptsRef.current.delete(e.pointerId);
-            releaseTouch();
-            if (!ptsRef.current.size) {
+              pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              el.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const pts = ptsRef.current;
+              const p = pts.get(e.pointerId);
+              if (!p) return;
+              const n = { x: e.clientX, y: e.clientY };
+              if (pts.size === 2) {
+                const other = [...pts.entries()].find(([id]) => id !== e.pointerId)?.[1];
+                if (other) {
+                  const prevDist = Math.hypot(p.x - other.x, p.y - other.y);
+                  const nextDist = Math.hypot(n.x - other.x, n.y - other.y);
+                  if (prevDist > 0 && nextDist > 0) {
+                    const g = beginGpuTransform();
+                    if (g) {
+                      const prevMidX = (p.x + other.x) / 2;
+                      const prevMidY = (p.y + other.y) / 2;
+                      const nextMidX = (n.x + other.x) / 2;
+                      const nextMidY = (n.y + other.y) / 2;
+                      g.tx += nextMidX - prevMidX;
+                      g.ty += nextMidY - prevMidY;
+
+                      const viewDef = SIM_VIEWS[simRef.current.view];
+                      const baseVisibleW = g.startVis.w;
+                      const minScale = baseVisibleW / (viewDef.w * 1.5);
+                      const maxScale = baseVisibleW / (viewDef.w / 12);
+                      const effMinScale = Math.min(minScale, g.scale);
+                      const effMaxScale = Math.max(maxScale, g.scale);
+                      const nextScale = Math.min(
+                        effMaxScale,
+                        Math.max(effMinScale, g.scale * (nextDist / prevDist)),
+                      );
+                      const r = nextScale / g.scale;
+                      const lx = nextMidX - g.stageRect.left;
+                      const ly = nextMidY - g.stageRect.top;
+                      g.tx = lx - (lx - g.tx) * r;
+                      g.ty = ly - (ly - g.ty) * r;
+                      g.scale = nextScale;
+                      applyGpuTransform(g);
+                      scheduleRebaseIfNeeded(g, false);
+                    }
+                  }
+                }
+                gestureRef.current.pinched = true;
+                gestureRef.current.moved = 99;
+              } else {
+                gestureRef.current.moved += Math.abs(n.x - p.x) + Math.abs(n.y - p.y);
+                if (gestureRef.current.moved > 10) {
+                  releaseTouch();
+                  const g = beginGpuTransform();
+                  if (g) {
+                    g.tx += n.x - p.x;
+                    g.ty += n.y - p.y;
+                    applyGpuTransform(g);
+                    scheduleRebaseIfNeeded(g, false);
+                  }
+                }
+              }
+              pts.set(e.pointerId, n);
+            }}
+            onPointerUp={(e) => {
+              ptsRef.current.delete(e.pointerId);
+              releaseTouch();
+              if (ptsRef.current.size) {
+                return;
+              }
+              if (panGpuRef.current?.active) {
+                commitGpuTransform(true);
+              }
+              const wasTap =
+                gestureRef.current.moved <= 10 &&
+                !gestureRef.current.held &&
+                !gestureRef.current.pinched;
               gestureRef.current.moved = 0;
+              gestureRef.current.held = false;
+              gestureRef.current.pinched = false;
+              if (wasTap) {
+                const k = gestureRef.current.key;
+                if (!k) {
+                  if (simRef.current.selectedWire) {
+                    setSim((prev) => ({ ...prev, selectedWire: null }));
+                  }
+                  return;
+                }
+                if (
+                  simRef.current.view === 'panel' &&
+                  (k === 'f1' ||
+                    k === 'f2' ||
+                    k === 'r1' ||
+                    k === 'r2' ||
+                    k === 'r3' ||
+                    k === 'r4' ||
+                    k === 'k1' ||
+                    k === 'psu' ||
+                    k === 'inv' ||
+                    k === 'plg' ||
+                    k === 'sk' ||
+                    k === 'sw' ||
+                    k === 'pc' ||
+                    k === 'ceth1' ||
+                    k === 'ceth2' ||
+                    k === 'ceth3' ||
+                    k === 'cdp' ||
+                    k === 'cswp' ||
+                    k === 'cpw' ||
+                    k === 'adp' ||
+                    k === 'cdoor')
+                ) {
+                  if (pendingTapRef.current && pendingTapRef.current.key === k) {
+                    clearPendingTap();
+                    handlePanelDoubleAction(k);
+                  } else {
+                    if (pendingTapRef.current) {
+                      const prevKey = pendingTapRef.current.key;
+                      clearPendingTap();
+                      handleAction(prevKey);
+                    }
+                    pendingTapRef.current = {
+                      key: k,
+                      timer: window.setTimeout(() => {
+                        pendingTapRef.current = null;
+                        handleAction(k);
+                      }, 320),
+                    };
+                  }
+                } else {
+                  clearPendingTap();
+                  handleAction(k);
+                }
+              }
+            }}
+            onPointerCancel={(e) => {
+              ptsRef.current.delete(e.pointerId);
+              releaseTouch();
+              if (!ptsRef.current.size) {
+                if (panGpuRef.current?.active) {
+                  commitGpuTransform(true);
+                }
+                gestureRef.current.moved = 0;
+                gestureRef.current.held = false;
+                gestureRef.current.pinched = false;
+              }
+            }}
+            onWheel={(e) => {
+              e.preventDefault();
+              const g = beginGpuTransform();
+              if (!g) return;
+              const scaleFactor = e.deltaY > 0 ? 1 / 1.1 : 1 / 0.9;
+              const viewDef = SIM_VIEWS[simRef.current.view];
+              const baseVisibleW = g.startVis.w;
+              const minScale = baseVisibleW / (viewDef.w * 1.5);
+              const maxScale = baseVisibleW / (viewDef.w / 12);
+              const effMinScale = Math.min(minScale, g.scale);
+              const effMaxScale = Math.max(maxScale, g.scale);
+              const nextScale = Math.min(effMaxScale, Math.max(effMinScale, g.scale * scaleFactor));
+              const r = nextScale / g.scale;
+              const lx = e.clientX - g.stageRect.left;
+              const ly = e.clientY - g.stageRect.top;
+              g.tx = lx - (lx - g.tx) * r;
+              g.ty = ly - (ly - g.ty) * r;
+              g.scale = nextScale;
+              applyGpuTransform(g);
+              scheduleRebaseIfNeeded(g, true);
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+          <svg
+            ref={overlaySvgRef}
+            className={sim.paused ? 'sim-svg sim-paused' : 'sim-svg'}
+            viewBox={`${activeOverscan.vb.x} ${activeOverscan.vb.y} ${activeOverscan.vb.w} ${activeOverscan.vb.h}`}
+            style={
+              stageMetrics.sw > 0 && stageMetrics.sh > 0
+                ? {
+                    position: 'absolute',
+                    left: -stageMetrics.padX,
+                    top: -stageMetrics.padY,
+                    width: stageMetrics.sw + 2 * stageMetrics.padX,
+                    height: stageMetrics.sh + 2 * stageMetrics.padY,
+                    pointerEvents: 'none',
+                    willChange: 'transform',
+                  }
+                : {
+                    position: 'absolute',
+                    inset: 0,
+                    pointerEvents: 'none',
+                    willChange: 'transform',
+                  }
             }
-          }}
-          onWheel={(e) => {
-            e.preventDefault();
-            zoom(e.deltaY > 0 ? 1.1 : 0.9, e.clientX, e.clientY);
-          }}
-          onContextMenu={(e) => e.preventDefault()}
-        />
+            aria-hidden="true"
+          >
+            <g ref={flowLayerRef} />
+            {hlBox && (
+              <rect
+                className="hl"
+                x={hlBox[0] - 8}
+                y={hlBox[1] - 8}
+                width={hlBox[2] + 16}
+                height={hlBox[3] + 16}
+                rx={12}
+                pointerEvents="none"
+              />
+            )}
+          </svg>
+        </div>
 
         {wireTrace && !sheetMeta && (
           <div className="absolute bottom-14 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-slate-600/80 bg-[#0f172a]/95 px-3 py-2 text-xs shadow-2xl backdrop-blur">

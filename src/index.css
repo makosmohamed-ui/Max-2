@@ -78,16 +78,16 @@
 
 .sim-svg .w {
   fill: none;
-  stroke: #475569;
+  stroke: #1e293b;
   stroke-width: 3.2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .sim-svg .w.on {
-  stroke: var(--c);
-  stroke-dasharray: 9 4;
-  filter: drop-shadow(0 0 3.5px var(--c));
+  stroke: #dc2626;
+  stroke-dasharray: 6 22;
+  stroke-linecap: butt;
 }
 
 .sim-svg .hl {
@@ -96,6 +96,37 @@
   stroke-width: 5;
   stroke-dasharray: 14 8;
   animation: faultPulse 1.4s linear infinite;
+}
+
+.sim-svg .w-flow {
+  animation: wireFlow 1.5s linear infinite;
+}
+
+.sim-svg .w-flow-trace {
+  animation: wireFlowTrace 0.9s linear infinite;
+}
+
+.sim-svg.sim-paused .w-flow,
+.sim-svg.sim-paused .w-flow-trace {
+  animation-play-state: paused;
+}
+
+@keyframes wireFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes wireFlowTrace {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -20;
+  }
 }
 
 @keyframes faultPulse {
@@ -123,7 +154,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sim-svg .hl {
+  .sim-svg .hl,
+  .sim-svg .w-flow,
+  .sim-svg .w-flow-trace {
     animation: none;
   }
   .sim-svg .tap {
