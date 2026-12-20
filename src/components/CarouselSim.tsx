@@ -193,6 +193,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     timer: number | null;
   }>({ moved: 0, key: null, held: false, timer: null });
   const pendingTapRef = useRef<{ key: string; timer: number } | null>(null);
+  const panFrameRef = useRef<number | null>(null);
+  const panUpdateRef = useRef<CamBox | null>(null);
   const simRef = useRef(sim);
   simRef.current = sim;
 
@@ -210,6 +212,14 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   }, []);
 
   useEffect(() => () => clearPendingTap(), [clearPendingTap]);
+  useEffect(
+    () => () => {
+      if (panFrameRef.current !== null) {
+        window.cancelAnimationFrame(panFrameRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     industrialAudio.setEnabled(soundOn);
@@ -243,7 +253,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
     const clockStep = isMobile ? 200 : 80;
     const id = window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || gestureRef.current.moved > 10) return;
       setSim((prev) => {
         if (prev.paused) return prev;
         const dt = prev.paused ? 0 : clockStep;
@@ -752,16 +762,25 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       const pt = new DOMPoint(cx ?? rect.x + rect.width / 2, cy ?? rect.y + rect.height / 2).matrixTransform(
         ctm.inverse(),
       );
-      setCam((prev) => {
-        const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, prev.w * factor));
-        const ratio = w / prev.w;
-        return {
-          x: pt.x - (pt.x - prev.x) * ratio,
-          y: pt.y - (pt.y - prev.y) * ratio,
-          w,
-          h: prev.h * ratio,
-        };
-      });
+      const vb = el.viewBox.baseVal;
+      const w = Math.min(viewDef.w * 1.5, Math.max(viewDef.w / 12, vb.width * factor));
+      const ratio = w / vb.width;
+      const next = {
+        x: pt.x - (pt.x - vb.x) * ratio,
+        y: pt.y - (pt.y - vb.y) * ratio,
+        w,
+        h: vb.height * ratio,
+      };
+      el.setAttribute('viewBox', `${next.x} ${next.y} ${next.w} ${next.h}`);
+      panUpdateRef.current = next;
+      if (panFrameRef.current === null) {
+        panFrameRef.current = window.requestAnimationFrame(() => {
+          panFrameRef.current = null;
+          const pending = panUpdateRef.current;
+          panUpdateRef.current = null;
+          if (pending) setCam(pending);
+        });
+      }
     },
     [],
   );
@@ -1152,11 +1171,26 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 const ctm = svgRef.current?.getScreenCTM();
                 if (ctm && ctm.a !== 0) {
                   const k = 1 / ctm.a;
-                  setCam((prev) => ({
-                    ...prev,
-                    x: prev.x - (n.x - p.x) * k,
-                    y: prev.y - (n.y - p.y) * k,
-                  }));
+                  const el = svgRef.current;
+                  const vb = el?.viewBox.baseVal;
+                  if (el && vb) {
+                    const next = {
+                      x: vb.x - (n.x - p.x) * k,
+                      y: vb.y - (n.y - p.y) * k,
+                      w: vb.width,
+                      h: vb.height,
+                    };
+                    el.setAttribute('viewBox', `${next.x} ${next.y} ${next.w} ${next.h}`);
+                    panUpdateRef.current = next;
+                    if (panFrameRef.current === null) {
+                      panFrameRef.current = window.requestAnimationFrame(() => {
+                        panFrameRef.current = null;
+                        const pending = panUpdateRef.current;
+                        panUpdateRef.current = null;
+                        if (pending) setCam(pending);
+                      });
+                    }
+                  }
                 }
               }
             }
@@ -1165,6 +1199,9 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           onPointerUp={(e) => {
             ptsRef.current.delete(e.pointerId);
             releaseTouch();
+            if (!ptsRef.current.size) {
+              gestureRef.current.moved = 0;
+            }
             if (!ptsRef.current.size && gestureRef.current.moved <= 10 && !gestureRef.current.held) {
               const k = gestureRef.current.key;
               if (!k) {
@@ -1223,6 +1260,9 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           onPointerCancel={(e) => {
             ptsRef.current.delete(e.pointerId);
             releaseTouch();
+            if (!ptsRef.current.size) {
+              gestureRef.current.moved = 0;
+            }
           }}
           onWheel={(e) => {
             e.preventDefault();
