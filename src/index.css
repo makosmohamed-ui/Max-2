@@ -2,15 +2,15 @@
 
 @layer base {
   :root {
-    --bg: #0b111e;
-    --surface: #111a2b;
-    --card: #172236;
-    --fg: #e8eef7;
+    --bg: #0a0f18;
+    --surface: #0e1522;
+    --card: #131c2c;
+    --fg: #edf2f7;
     --mut: #94a3b8;
-    --bd: #2a3950;
-    --acc: #38bdf8;
+    --bd: #243044;
+    --acc: #e59a4b;
     --bad: #ff6b5e;
-    --warn: #f2b441;
+    --warn: #e59a4b;
     color-scheme: dark;
   }
 
@@ -140,8 +140,8 @@
 
 .sim-stage-bg {
   background:
-    radial-gradient(#24334a 1px, transparent 1.4px) 0 0 / 20px 20px,
-    linear-gradient(180deg, #0b111e 0%, #090e18 100%);
+    radial-gradient(#1f2a3c 1px, transparent 1.3px) 0 0 / 22px 22px,
+    linear-gradient(180deg, #0a0f18 0%, #080c14 100%);
   -webkit-touch-callout: none;
 }
 

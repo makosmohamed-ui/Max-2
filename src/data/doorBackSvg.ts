@@ -74,7 +74,7 @@ export function ktp400RearSvg({ powered, linkUp, ethOut }: Ktp400RearOpts): stri
     `</g>`;
 
   return (
-    `<g filter="url(#psh)">` +
+    `<g>` +
     // Outer black bezel frame + molded rubber gasket groove (IMG_3476)
     `<rect x="0" y="0" width="276" height="226" rx="9" fill="#2b313a" stroke="#11151b" stroke-width="2"/>` +
     `<rect x="7" y="7" width="262" height="212" rx="6" fill="#0f1217" stroke="#475569" stroke-width=".9"/>` +
@@ -228,5 +228,5 @@ export function schneiderContactSvg({ type, active, withLamp = false, lampOn = f
       `</g>`
     : '';
 
-  return `<g filter="url(#psh)">${collar}${ledStrip}${contactStrip}</g>`;
+  return `<g>${collar}${ledStrip}${contactStrip}</g>`;
 }

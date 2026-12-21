@@ -42,7 +42,7 @@ export default function App() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#0b111e] text-slate-300">
+        <div className="flex min-h-screen items-center justify-center bg-[#0a0f18] text-slate-300">
           جاري التحميل...
         </div>
       }

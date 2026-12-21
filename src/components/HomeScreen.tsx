@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowUpLeft,
   Activity,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpLeft,
   BookOpen,
   Cable,
   Check,
-  ChevronDown,
+  ChevronLeft,
+  Cog,
   Cpu,
   Factory,
-  Gauge,
-  LayoutGrid,
-  ShieldCheck,
+  Monitor,
+  Play,
+  SlidersHorizontal,
   Wrench,
 } from 'lucide-react';
 import type { SimViewId } from '../types/sim';
+import doorHmiImg from '../assets/images/card_door_hmi_1797840787234.jpg';
+import carouselLineImg from '../assets/images/card_carousel_line_1797840788786.jpg';
+import wiringLabImg from '../assets/images/card_wiring_lab_1797840788621.jpg';
+import manualsSchematicImg from '../assets/images/card_manuals_schematic_1797840789086.jpg';
 
 export type AppScreen = 'home' | 'sim' | 'lab' | 'lab-pan' | 'invs' | 'm1' | 'm2';
 
@@ -24,8 +30,251 @@ interface HomeScreenProps {
 
 const BASE = import.meta.env.BASE_URL;
 
+interface PhotoIconCard {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  alt: string;
+  accent: string;
+  borderClass: string;
+  iconBgClass: string;
+  cornerClass: string;
+  imageClassName?: string;
+  icon: React.FC<{ className?: string }>;
+  onClick: () => void;
+  featured?: boolean;
+}
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
-  const [openLine, setOpenLine] = useState(false);
+  const [subView, setSubView] = useState<'main' | 'koosha'>('main');
+  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
+
+  const markImgError = (id: string) => {
+    setImgErrors((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+
+  const openKoosha = () => {
+    setSubView('koosha');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const backToMain = () => {
+    setSubView('main');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const kooshaCards: PhotoIconCard[] = [
+    {
+      id: 'panel',
+      title: 'جوه لوحة كوشا',
+      subtitle: 'توزيع المكونات وتتبع الأسلاك والفيوزات والـ PLC',
+      image: `${BASE}assets/aistudio/IMG_3481-preview.webp`,
+      alt: 'لوحة التحكم الكهربائية الفعلية لخط كارسول كوشا',
+      accent: '#e59a4b',
+      borderClass: 'border-[#e59a4b]/30 hover:border-[#e59a4b]/65',
+      iconBgClass: 'border-[#e59a4b]/35 bg-[#2a1f16]/90 text-[#f0aa60]',
+      cornerClass: 'border-[#e59a4b]/80',
+      imageClassName: 'object-cover object-[center_42%]',
+      icon: Cpu,
+      onClick: () => onNavigate('sim', 'panel'),
+      featured: true,
+    },
+    {
+      id: 'door',
+      title: 'باب اللوحة و HMI',
+      subtitle: 'شاشة سيمنز KTP400 وزراير الستارت والطوارئ',
+      image: doorHmiImg,
+      alt: 'واجهة باب لوحة التحكم وشاشة HMI الصناعية',
+      accent: '#7b8cde',
+      borderClass: 'border-[#7b8cde]/30 hover:border-[#7b8cde]/65',
+      iconBgClass: 'border-[#7b8cde]/35 bg-[#1b2038]/90 text-[#9aa8ef]',
+      cornerClass: 'border-[#7b8cde]/80',
+      icon: Monitor,
+      onClick: () => onNavigate('sim', 'door'),
+    },
+    {
+      id: 'line',
+      title: 'حركة خط الكاروسيل',
+      subtitle: 'الموتور والجيربوكس والإنفرتر SINAMICS V20',
+      image: carouselLineImg,
+      alt: 'محرك خط الكاروسيل الكهربائي ومجموعة النقل',
+      accent: '#5d86d6',
+      borderClass: 'border-[#5d86d6]/30 hover:border-[#5d86d6]/65',
+      iconBgClass: 'border-[#5d86d6]/35 bg-[#162238]/90 text-[#86aaef]',
+      cornerClass: 'border-[#5d86d6]/80',
+      icon: Cog,
+      onClick: () => onNavigate('sim', 'line'),
+    },
+    {
+      id: 'station',
+      title: 'الستيشنات (1–16)',
+      subtitle: 'علب التحكم واللمبات وإشارات الإدخال I2 / I3',
+      image: `${BASE}assets/aistudio/IMG_5241_c9479e5d.jpeg`,
+      alt: 'صورة علبة الستيشن الفعلية من خط الكاروسيل بأزرار HELP و RUN و STOP والطوارئ',
+      accent: '#2bb59e',
+      borderClass: 'border-[#2bb59e]/30 hover:border-[#2bb59e]/65',
+      iconBgClass: 'border-[#2bb59e]/35 bg-[#112625]/90 text-[#55d3bd]',
+      cornerClass: 'border-[#2bb59e]/80',
+      imageClassName: 'object-cover object-[42%_46%]',
+      icon: SlidersHorizontal,
+      onClick: () => onNavigate('sim', 'station'),
+    },
+    {
+      id: 'manual',
+      title: 'مانوال الخط والمخططات',
+      subtitle: '9 شيتات رسمية لتوصيلات لوحة كوشا ومراجع القطع',
+      image: manualsSchematicImg,
+      alt: 'مخططات كهربائية ووحدة PLC صناعية',
+      accent: '#39a9c8',
+      borderClass: 'border-[#39a9c8]/30 hover:border-[#39a9c8]/65',
+      iconBgClass: 'border-[#39a9c8]/35 bg-[#12242c]/90 text-[#6ccae4]',
+      cornerClass: 'border-[#39a9c8]/80',
+      icon: BookOpen,
+      onClick: () => onNavigate('m1'),
+    },
+  ];
+
+  const renderPhotoCard = (card: PhotoIconCard) => {
+    const Icon = card.icon;
+    const failed = Boolean(imgErrors[card.id]);
+    return (
+      <button
+        key={card.id}
+        type="button"
+        onClick={card.onClick}
+        className={`group relative isolate flex w-full overflow-hidden rounded-[22px] border bg-[#0e1522] text-right transition duration-200 active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e59a4b]/70 ${card.borderClass} ${
+          card.featured
+            ? 'min-h-[208px] sm:min-h-[238px] md:col-span-2'
+            : 'min-h-[184px] sm:min-h-[204px]'
+        }`}
+      >
+        {!failed ? (
+          <img
+            src={card.image}
+            alt={card.alt}
+            referrerPolicy="no-referrer"
+            loading={card.featured ? 'eager' : 'lazy'}
+            decoding="async"
+            onError={() => markImgError(card.id)}
+            className={`pointer-events-none absolute inset-y-0 left-0 h-full transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
+              card.featured ? 'w-[72%] sm:w-[64%]' : 'w-[78%] sm:w-[74%]'
+            } ${card.imageClassName ?? 'object-cover object-left'}`}
+          />
+        ) : (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `radial-gradient(circle at 20% 50%, ${card.accent}24, transparent 58%), #0e1522`,
+            }}
+          />
+        )}
+
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: card.featured
+              ? 'linear-gradient(to left, #0c121e 0%, #0c121e 32%, rgba(12,18,30,0.88) 48%, rgba(12,18,30,0.34) 72%, rgba(12,18,30,0.18) 100%)'
+              : 'linear-gradient(to left, #0c121e 0%, #0c121e 36%, rgba(12,18,30,0.86) 54%, rgba(12,18,30,0.28) 78%, rgba(12,18,30,0.16) 100%)',
+          }}
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#090e18]/85 via-[#090e18]/35 to-transparent" />
+
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 border-l-2 border-t-2 ${card.cornerClass}`}
+        />
+
+        <span
+          aria-hidden="true"
+          className={`absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-xl border backdrop-blur-sm transition-transform duration-200 group-hover:scale-105 ${card.iconBgClass}`}
+        >
+          <Icon className="h-5 w-5" />
+        </span>
+
+        <span
+          aria-hidden="true"
+          className="absolute bottom-4 left-4 grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-[#0b111c]/75 backdrop-blur-sm transition duration-200 group-hover:-translate-x-0.5 group-hover:border-white/30 group-hover:bg-[#131d2e]"
+        >
+          <ChevronLeft className="h-5 w-5" style={{ color: card.accent }} />
+        </span>
+
+        <div className="relative z-10 mt-auto flex w-full flex-col items-start justify-end px-5 pb-5 pl-16 pt-16 sm:px-6 sm:pb-6 sm:pl-20">
+          <h3
+            className={`m-0 font-bold tracking-tight text-white ${
+              card.featured ? 'text-2xl sm:text-[26px]' : 'text-xl sm:text-[22px]'
+            }`}
+          >
+            {card.title}
+          </h3>
+          <p className="mt-1.5 m-0 max-w-md text-xs leading-6 text-slate-300/95 sm:text-sm">
+            {card.subtitle}
+          </p>
+        </div>
+      </button>
+    );
+  };
+
+  if (subView === 'koosha') {
+    return (
+      <div className="min-h-screen bg-[#0a0f18] text-slate-100" dir="rtl">
+        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0a0f18]/92 backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <button
+              type="button"
+              onClick={backToMain}
+              className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-sm font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/[0.08]"
+            >
+              <ArrowRight className="h-4 w-4 text-[#e59a4b]" />
+              <span>الرئيسية</span>
+            </button>
+
+            <span className="hidden font-mono-tech text-sm font-bold tracking-[0.14em] text-slate-300 sm:block">
+              MAX POWER
+            </span>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('sim', 'panel')}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[#4ade80]/35 bg-[#11241c] px-4 text-xs font-bold text-[#86efac] transition hover:border-[#4ade80]/60 hover:bg-[#163126] sm:text-sm"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>افتح اللوحة</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl px-4 pb-12 pt-7 sm:px-6 sm:pt-9 lg:px-8">
+          <div className="mb-6 flex flex-col items-start sm:mb-8">
+            <div
+              className="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-[0.18em] text-[#e59a4b]"
+              dir="ltr"
+            >
+              <span>KOOSHA LINE</span>
+              <span aria-hidden="true" className="h-[2px] w-7 bg-[#e59a4b]" />
+            </div>
+            <h1 className="m-0 text-3xl font-extrabold leading-[1.25] text-white sm:text-4xl">
+              كارسول <bdi dir="ltr">koosha</bdi>
+            </h1>
+            <p className="mt-2 m-0 text-sm text-slate-400 sm:text-base">
+              اختر قسمًا لفتح المحاكي التفاعلي أو المخطط الكهربائي
+            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span>PLC S7-1200</span>
+              <span aria-hidden="true">·</span>
+              <span>SINAMICS V20</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">16 محطة تشغيل</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+            {kooshaCards.map(renderPhotoCard)}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen overflow-hidden bg-[#080e18] text-slate-100" dir="rtl">
@@ -63,75 +312,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       </header>
 
       <main className="mx-auto w-full max-w-7xl px-4 pb-14 pt-7 sm:px-7 sm:pt-10 lg:px-10">
-        <section className="relative isolate overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#101b2b] shadow-2xl shadow-black/20">
+        {/* Clean focused hero without the panel photo or exposed sub-cards */}
+        <section className="relative isolate overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#101b2b] px-6 py-10 shadow-2xl shadow-black/20 sm:px-10 sm:py-12 lg:px-14 lg:py-14">
           <div className="pointer-events-none absolute inset-0 -z-10 opacity-40 [background-image:linear-gradient(rgba(148,163,184,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,.07)_1px,transparent_1px)] [background-size:34px_34px]" />
           <div className="pointer-events-none absolute -right-36 -top-40 -z-10 h-[430px] w-[430px] rounded-full bg-sky-500/10 blur-[100px]" />
 
-          <div className="grid min-h-[410px] lg:grid-cols-[1.02fr_.98fr]">
-            <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-14 lg:py-14">
-              <div className="mb-6 flex w-fit items-center gap-2 rounded-full border border-sky-300/15 bg-sky-300/[0.07] px-3 py-1.5 text-xs font-semibold text-sky-200">
-                <Factory className="h-3.5 w-3.5" />
-                <span>الصيانة الكهربائية والتحكم</span>
-              </div>
-              <p className="mb-3 text-xs font-semibold tracking-wide text-slate-500">
-                دليل تشغيل ومتابعة خطوط المصنع
-              </p>
-              <h1 className="m-0 max-w-2xl text-3xl font-extrabold leading-[1.35] tracking-tight text-white sm:text-4xl lg:text-[46px]">
-                تحكّم أوضح.
-                <span className="block text-sky-300">وصيانة أسرع.</span>
-              </h1>
-              <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
-                مرجع تفاعلي للفنيين والمهندسين لمتابعة اللوحات، فهم الإشارات، وتتبع التوصيلات ومخططات خطوط الإنتاج.
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('sim', 'panel')}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-bold text-white shadow-lg shadow-sky-950/40 transition hover:bg-sky-400 active:scale-[0.98]"
-                >
-                  ابدأ بمحاكي اللوحة
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-                <a
-                  href="#lines"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 text-sm font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08]"
-                >
-                  استكشف الخطوط
-                  <ArrowUpLeft className="h-4 w-4" />
-                </a>
-              </div>
-              <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
-                <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> محاكاة تفاعلية</span>
-                <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> مخططات ومانيوالات</span>
-                <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> تدريب فني عملي</span>
-              </div>
+          <div className="max-w-2xl">
+            <div className="mb-6 flex w-fit items-center gap-2 rounded-full border border-sky-300/15 bg-sky-300/[0.07] px-3 py-1.5 text-xs font-semibold text-sky-200">
+              <Factory className="h-3.5 w-3.5" />
+              <span>الصيانة الكهربائية والتحكم</span>
             </div>
-
-            <div className="relative min-h-[250px] overflow-hidden border-t border-white/[0.07] bg-[#0b1320] sm:min-h-[330px] lg:min-h-[410px] lg:border-r lg:border-t-0">
-              <img
-                src={`${BASE}assets/aistudio/IMG_3481-preview.webp`}
-                alt="لوحة التحكم الفعلية لخط كارسول koosha"
-                width={1080}
-                height={1440}
-                fetchPriority="high"
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover object-[center_45%]"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#080e18] via-[#080e18]/15 to-[#080e18]/10 lg:bg-gradient-to-l lg:from-[#101b2b]/95 lg:via-[#101b2b]/25 lg:to-transparent" />
-              <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3 sm:inset-x-6 sm:bottom-6">
-                <div className="rounded-2xl border border-white/10 bg-[#07101d]/80 px-4 py-3 shadow-xl backdrop-blur-md">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_9px_#34d399]" />
-                    الخط النشط
-                  </div>
-                  <div className="mt-1 text-lg font-bold text-white">كارسول <bdi dir="ltr">koosha</bdi></div>
-                  <div className="mt-1 text-[11px] text-slate-400" dir="ltr">PLC S7-1200 · SINAMICS V20</div>
-                </div>
-                <div className="hidden rounded-xl border border-white/10 bg-[#07101d]/80 px-3 py-2 text-left text-xs text-slate-300 shadow-xl backdrop-blur-md sm:block">
-                  <span className="block font-mono-tech text-lg font-bold text-white">16</span>
-                  محطة تشغيل
-                </div>
-              </div>
+            <p className="mb-3 text-xs font-semibold tracking-wide text-slate-500">
+              دليل تشغيل ومتابعة خطوط المصنع
+            </p>
+            <h1 className="m-0 text-3xl font-extrabold leading-[1.35] tracking-tight text-white [text-wrap:balance] sm:text-4xl lg:text-[46px]">
+              تحكّم أوضح.
+              <span className="block text-sky-300">وصيانة أسرع.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
+              مرجع تفاعلي للفنيين والمهندسين لمتابعة اللوحات، فهم الإشارات، وتتبع التوصيلات ومخططات خطوط الإنتاج.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={openKoosha}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-bold text-white shadow-lg shadow-sky-950/40 transition hover:bg-sky-400 active:scale-[0.98]"
+              >
+                افتح كارسول koosha
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <a
+                href="#lines"
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 text-sm font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08]"
+              >
+                استكشف الخطوط
+                <ArrowUpLeft className="h-4 w-4" />
+              </a>
+            </div>
+            <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> محاكاة تفاعلية</span>
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> مخططات ومانيوالات</span>
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-400" /> تدريب فني عملي</span>
             </div>
           </div>
         </section>
@@ -148,19 +369,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             </span>
           </div>
 
-          <article className={`overflow-hidden rounded-2xl border bg-[#101a29] transition-colors ${openLine ? 'border-sky-400/35' : 'border-white/[0.09]'}`}>
+          <article className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101a29] transition-colors hover:border-sky-400/35">
             <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
               <button
                 type="button"
-                onClick={() => setOpenLine((value) => !value)}
-                aria-expanded={openLine}
-                aria-controls="koosha-details"
+                onClick={openKoosha}
                 className="flex min-w-0 flex-1 items-center gap-3 text-right sm:gap-4"
               >
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-white/10 bg-[#17263a] font-mono-tech text-sm font-bold text-slate-400">01</span>
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-white/10 bg-[#17263a] font-mono-tech text-sm font-bold text-slate-300">
+                  01
+                </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-base font-bold text-white sm:text-lg">كارسول <bdi dir="ltr">koosha</bdi></span>
-                  <span className="mt-1 block text-xs text-slate-400">لوحة تحكم · 16 محطة · PLC S7-1200 / V20</span>
+                  <span className="block truncate text-base font-bold text-white sm:text-lg">
+                    كارسول <bdi dir="ltr">koosha</bdi>
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-400">
+                    لوحة تحكم · باب اللوحة · الكاروسيل · 16 محطة · المانوال
+                  </span>
                 </span>
               </button>
               <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -170,75 +395,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
                 </span>
                 <button
                   type="button"
-                  onClick={() => onNavigate('sim', 'panel')}
+                  onClick={openKoosha}
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white transition hover:bg-sky-400 sm:flex-none"
                 >
-                  <Cpu className="h-4 w-4" />
-                  افتح اللوحة
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenLine((value) => !value)}
-                  aria-label={openLine ? 'إخفاء تفاصيل الخط' : 'عرض تفاصيل الخط'}
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:bg-white/[0.08]"
-                >
-                  <ChevronDown className={`h-5 w-5 transition-transform ${openLine ? 'rotate-180' : ''}`} />
+                  <span>دخول للخط</span>
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
               </div>
             </div>
-
-            {openLine && (
-              <div id="koosha-details" className="border-t border-white/[0.08] p-4 sm:p-6">
-                <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-                  <div className="flex flex-col justify-between gap-5">
-                    <div>
-                      <div className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-sky-200">
-                        <Gauge className="h-4 w-4" />
-                        لوحة التحكم ومتابعة التشغيل
-                      </div>
-                      <p className="m-0 text-sm leading-7 text-slate-300">
-                        تابع مكونات اللوحة بترتيبها الفعلي، وافحص تغذية الكمبيوتر والسويتش والـ PLC ومحطات التشغيل وباب اللوحة.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <button type="button" onClick={() => onNavigate('sim', 'line')} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-slate-100 transition hover:border-sky-300/30 hover:bg-sky-300/[0.06]">
-                        <span className="flex items-center gap-2"><LayoutGrid className="h-4 w-4 text-emerald-300" /> حركة خط الكاروسيل</span>
-                        <ArrowLeft className="h-4 w-4 text-slate-500" />
-                      </button>
-                      <button type="button" onClick={() => onNavigate('sim', 'door')} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-slate-100 transition hover:border-sky-300/30 hover:bg-sky-300/[0.06]">
-                        <span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-sky-300" /> باب اللوحة وHMI</span>
-                        <ArrowLeft className="h-4 w-4 text-slate-500" />
-                      </button>
-                      <button type="button" onClick={() => onNavigate('sim', 'station')} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-slate-100 transition hover:border-sky-300/30 hover:bg-sky-300/[0.06]">
-                        <span className="flex items-center gap-2"><Activity className="h-4 w-4 text-amber-300" /> الستيشنات (1–16)</span>
-                        <ArrowLeft className="h-4 w-4 text-slate-500" />
-                      </button>
-                      <button type="button" onClick={() => onNavigate('m1')} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-slate-100 transition hover:border-sky-300/30 hover:bg-sky-300/[0.06]">
-                        <span className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-violet-300" /> مانوال الخط · 9 شيتات</span>
-                        <ArrowLeft className="h-4 w-4 text-slate-500" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="relative min-h-[230px] overflow-hidden rounded-xl border border-white/[0.08] bg-[#0b1320] sm:min-h-[300px]">
-                    <img
-                      src={`${BASE}assets/aistudio/IMG_3481-preview.webp`}
-                      alt="اللوحة الكهربائية الفعلية لخط كارسول koosha"
-                      width={1080}
-                      height={1440}
-                      loading="lazy"
-                      decoding="async"
-                      className="absolute inset-0 h-full w-full object-cover object-center"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#080e18]/90 via-transparent to-transparent" />
-                    <div className="absolute bottom-4 right-4 flex items-center gap-2 text-xs font-semibold text-white">
-                      <ShieldCheck className="h-4 w-4 text-emerald-300" />
-                      صورة اللوحة الفعلية في الموقع
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
           </article>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -263,23 +427,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             </div>
             <span className="text-xs text-slate-500">تدريب تفاعلي منفصل عن التشغيل الفعلي</span>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('lab')}
-            className="group flex w-full flex-wrap items-center gap-4 rounded-2xl border border-white/[0.09] bg-[#101a29] p-4 text-right transition hover:border-amber-300/25 hover:bg-[#121f31] sm:p-5"
-          >
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-amber-300/15 bg-amber-300/[0.07] text-amber-200">
-              <Cable className="h-6 w-6" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-bold text-white">ورشة التوصيل الحر</span>
-              <span className="mt-1 block text-sm leading-6 text-slate-400">توصيل الأسلاك يدويًا، كشف القصر، والتدرب على استخدام الأفوميتر.</span>
-            </span>
-            <span className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-slate-200 transition group-hover:border-amber-300/25 group-hover:text-white sm:w-auto">
-              ابدأ التدريب
-              <ArrowLeft className="h-4 w-4" />
-            </span>
-          </button>
+
+          {renderPhotoCard({
+            id: 'lab',
+            title: 'ورشة التوصيل الحر',
+            subtitle: 'توصيل الأسلاك يدويًا، كشف القصر، والتدرب على استخدام الأفوميتر',
+            image: wiringLabImg,
+            alt: 'طاولة تدريب توصيل كهربائي مع روزتة وأفوميتر',
+            accent: '#d99559',
+            borderClass: 'border-[#d99559]/30 hover:border-[#d99559]/65',
+            iconBgClass: 'border-[#d99559]/35 bg-[#281e15]/90 text-[#ebb075]',
+            cornerClass: 'border-[#d99559]/80',
+            icon: Cable,
+            onClick: () => onNavigate('lab'),
+          })}
         </section>
       </main>
 

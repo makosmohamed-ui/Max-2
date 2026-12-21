@@ -1325,12 +1325,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       : diagnostic[1] + (diagnostic[2] && diagnostic[2] !== sim.view ? ` ← ${viewNames[diagnostic[2]]}` : '');
 
   const bannerStyle = isSecretFault
-    ? 'border-amber-400 bg-amber-950/35 text-amber-100'
+    ? 'border-[#e59a4b]/50 bg-[#21190f] text-[#f5c78a]'
     : diagnostic[0] === 'bad'
-      ? 'border-rose-500 bg-rose-950/35 text-rose-100'
+      ? 'border-rose-500/50 bg-[#221216] text-rose-200'
       : diagnostic[0] === 'warn'
-        ? 'border-amber-400 bg-amber-950/30 text-amber-100'
-        : 'border-sky-400/70 bg-[#152035] text-slate-100';
+        ? 'border-[#e59a4b]/45 bg-[#201911] text-[#f3c388]'
+        : 'border-white/[0.08] bg-[#101826] text-slate-200';
 
   if (showTrainer) {
     return (
@@ -1345,19 +1345,20 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
   return (
     <div
-      className="fixed inset-0 flex flex-col bg-[#0b111e] text-slate-100"
+      className="fixed inset-0 flex flex-col bg-[#0a0f18] text-slate-100"
       dir="rtl"
       onPointerDownCapture={() => industrialAudio.unlock()}
     >
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-[#101829] px-3 py-1.5 sm:px-4">
+      <div className="flex items-center gap-1.5 border-b border-white/[0.07] bg-[#0d1320] px-2.5 py-2 sm:gap-2 sm:px-4">
         <button
           type="button"
           onClick={onBackHome}
-          className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/90 px-3 text-xs font-bold text-slate-100 hover:border-sky-400 sm:text-sm"
+          aria-label="العودة للرئيسية"
+          title="الرئيسية"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e59a4b]/40 bg-[#e59a4b]/10 text-[#f0aa60] transition hover:border-[#e59a4b]/70 hover:bg-[#e59a4b]/20 active:scale-[0.96]"
         >
-          <Home className="h-4 w-4 text-amber-400" />
-          <span>ماكس باور</span>
+          <Home className="h-[18px] w-[18px]" />
         </button>
 
         <select
@@ -1374,7 +1375,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
               k: false,
             }));
           }}
-          className="min-h-[38px] flex-1 rounded-xl border border-slate-700 bg-[#172236] px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none sm:text-sm"
+          className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#121b2a] px-2.5 text-xs font-medium text-slate-100 transition focus:border-[#e59a4b]/60 focus:outline-none sm:text-sm"
         >
           {FAULT_OPTIONS.map((opt) => (
             <option key={opt.value || 'none'} value={opt.value}>
@@ -1397,7 +1398,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
               k: false,
             }));
           }}
-          className="flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/25 sm:text-sm"
+          className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e59a4b]/40 bg-[#e59a4b]/10 px-3 text-xs font-bold text-[#f0aa60] transition hover:border-[#e59a4b]/70 hover:bg-[#e59a4b]/20 sm:text-sm"
         >
           <AlertTriangle className="h-3.5 w-3.5" />
           <span>اعرف العطل</span>
@@ -1407,7 +1408,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           <button
             type="button"
             onClick={() => setSim((prev) => ({ ...prev, hidden: false }))}
-            className="flex min-h-[38px] items-center gap-1 rounded-xl border border-rose-500 bg-rose-600/25 px-3 text-xs font-bold text-rose-200 hover:bg-rose-600/40"
+            className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-rose-500/50 bg-rose-500/15 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>اكشف</span>
@@ -1430,10 +1431,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           aria-pressed={soundOn}
           aria-label={soundOn ? 'كتم الصوت' : 'تشغيل الصوت'}
           title={soundOn ? 'كتم المؤثرات الصوتية' : 'تشغيل المؤثرات الصوتية'}
-          className={`flex min-h-[38px] w-[38px] items-center justify-center rounded-xl border transition ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${
             soundOn
-              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-              : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+              ? 'border-[#2bb59e]/45 bg-[#2bb59e]/12 text-[#55d3bd] hover:bg-[#2bb59e]/22'
+              : 'border-white/[0.1] bg-[#121b2a] text-slate-400 hover:border-white/25 hover:text-slate-200'
           }`}
         >
           {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -1441,31 +1442,33 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       </div>
 
       {/* View Switch Tabs */}
-      <div className="grid grid-cols-4 gap-1.5 bg-[#0e1627] px-3 py-1.5 sm:px-4" role="tablist">
-        {SIM_TABS.map((tab) => {
-          const active = sim.view === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchView(tab.id)}
-              className={`min-h-[38px] rounded-xl border px-2 text-xs font-bold transition sm:text-sm ${
-                active
-                  ? 'border-sky-400 bg-sky-500/15 text-sky-300'
-                  : 'border-slate-700/80 bg-[#172236] text-slate-300 hover:border-slate-500'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="bg-[#0a0f18] px-2.5 pt-1.5 sm:px-4">
+        <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.06] bg-[#0e1522] p-1" role="tablist">
+          {SIM_TABS.map((tab) => {
+            const active = sim.view === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchView(tab.id)}
+                className={`min-h-[34px] whitespace-nowrap rounded-lg border px-1.5 text-xs font-bold transition sm:text-sm ${
+                  active
+                    ? 'border-[#e59a4b]/50 bg-[#e59a4b]/15 text-[#f3ba78]'
+                    : 'border-transparent bg-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Live Diagnostic Banner */}
-      <div className="bg-[#0e1627] px-3 pb-1.5 sm:px-4">
-        <div className={`rounded-xl border-2 px-3 py-1.5 text-xs font-bold sm:text-sm ${bannerStyle}`} aria-live="polite">
+      <div className="bg-[#0a0f18] px-2.5 py-1.5 sm:px-4">
+        <div className={`rounded-xl border px-3 py-1.5 text-xs font-semibold sm:text-sm ${bannerStyle}`} aria-live="polite">
           {bannerText}
         </div>
       </div>
@@ -1872,12 +1875,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         )}
 
         {/* Zoom Controls */}
-        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-xl border border-slate-700/80 bg-[#0d1424]/90 p-1 backdrop-blur">
+        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1 rounded-xl border border-white/[0.1] bg-[#0a0f18]/88 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => zoom(0.75)}
             aria-label="تكبير"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <ZoomIn className="h-4 w-4" />
           </button>
@@ -1885,7 +1888,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             type="button"
             onClick={() => zoom(1.33)}
             aria-label="تصغير"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <ZoomOut className="h-4 w-4" />
           </button>
@@ -1893,7 +1896,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             type="button"
             onClick={() => fitView(sim.view)}
             aria-label="الكل"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <Maximize2 className="h-4 w-4" />
           </button>
@@ -1901,17 +1904,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       </div>
 
       {/* Bottom Controls */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 bg-[#101829] px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] bg-[#0d1320] px-2.5 py-2 sm:gap-2 sm:px-4">
         <button
           type="button"
           onClick={() => setSim((prev) => ({ ...prev, paused: !prev.paused }))}
-          className={`flex min-h-[42px] flex-[1.5] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold sm:text-sm ${
+          className={`flex min-h-[42px] flex-[1.4] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition active:scale-[0.98] sm:text-sm ${
             sim.paused
-              ? 'border-emerald-400 bg-emerald-700/40 text-emerald-200'
-              : 'border-emerald-500/50 bg-emerald-900/40 text-emerald-200 hover:bg-emerald-800/50'
+              ? 'border-[#e59a4b]/55 bg-[#261b10] text-[#f3ba78] hover:bg-[#312214]'
+              : 'border-[#4ade80]/35 bg-[#11241c] text-[#86efac] hover:border-[#4ade80]/60 hover:bg-[#163126]'
           }`}
         >
-          {sim.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          {sim.paused ? <Play className="h-4 w-4 fill-current" /> : <Pause className="h-4 w-4" />}
           <span>{sim.paused ? 'كمّل المحاكاة' : 'وقّف المحاكاة'}</span>
         </button>
 
@@ -1922,8 +1925,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             onClick={() => setSim((prev) => ({ ...prev, showCables: !prev.showCables }))}
             className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition sm:text-sm ${
               sim.showCables
-                ? 'border-sky-400 bg-sky-500/20 text-sky-300'
-                : 'border-slate-700 bg-[#172236] text-slate-200 hover:border-slate-500'
+                ? 'border-[#7b8cde]/50 bg-[#7b8cde]/15 text-[#b1bdf6]'
+                : 'border-white/[0.1] bg-[#121b2a] text-slate-300 hover:border-white/25 hover:text-white'
             }`}
           >
             <Layers className="h-4 w-4" />
@@ -1936,10 +1939,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             <button
               type="button"
               onClick={() => setSim((prev) => ({ ...prev, showProbes: !prev.showProbes }))}
-              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition sm:text-sm ${
+              className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition sm:px-3 sm:text-sm ${
                 sim.showProbes
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                  : 'border-slate-700 bg-[#172236] text-slate-200 hover:border-slate-500'
+                  ? 'border-[#e59a4b]/55 bg-[#e59a4b]/15 text-[#f3ba78]'
+                  : 'border-white/[0.1] bg-[#121b2a] text-slate-300 hover:border-white/25 hover:text-white'
               }`}
             >
               <Gauge className="h-4 w-4" />
@@ -1949,10 +1952,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             <button
               type="button"
               onClick={() => setSim((prev) => ({ ...prev, showDuctCovers: !prev.showDuctCovers }))}
-              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition sm:text-sm ${
+              className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition sm:px-3 sm:text-sm ${
                 sim.showDuctCovers
-                  ? 'border-sky-400 bg-sky-500/20 text-sky-300'
-                  : 'border-slate-700 bg-[#172236] text-slate-200 hover:border-slate-500'
+                  ? 'border-[#7b8cde]/55 bg-[#7b8cde]/15 text-[#b1bdf6]'
+                  : 'border-white/[0.1] bg-[#121b2a] text-slate-300 hover:border-white/25 hover:text-white'
               }`}
             >
               <Layers className="h-4 w-4" />
@@ -1966,10 +1969,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 setSim((prev) => ({ ...prev, showDoorBack: nextOpen }));
                 fitView('panel', nextOpen);
               }}
-              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition sm:text-sm ${
+              className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition sm:px-3 sm:text-sm ${
                 sim.showDoorBack
-                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
-                  : 'border-slate-700 bg-[#172236] text-slate-200 hover:border-slate-500'
+                  ? 'border-[#2bb59e]/55 bg-[#2bb59e]/15 text-[#67dec9]'
+                  : 'border-white/[0.1] bg-[#121b2a] text-slate-300 hover:border-white/25 hover:text-white'
               }`}
             >
               <PanelRightOpen className="h-4 w-4" />
