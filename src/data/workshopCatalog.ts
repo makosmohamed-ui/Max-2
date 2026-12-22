@@ -3,6 +3,7 @@ import { PANEL_K } from './panelData';
 import { plcFaceSvg } from './plcFaceSvg';
 import { psuFaceSvg } from './psuFaceSvg';
 import { rslFaceSvg } from './rslFaceSvg';
+import { swFaceSvg } from './swFaceSvg';
 import type {
   DeviceSpec,
   DeviceType,
@@ -373,7 +374,7 @@ export const WORKSHOP_CATALOG: Record<DeviceType, DeviceSpec> = {
     ],
   },
   p_sk: wrapPanelPart('p_sk'),
-  p_sw: wrapPanelPart('p_sw'),
+  p_sw: wrapPanelPart('p_sw', (_s, o) => swFaceSvg({ powered: Boolean(o.on) })),
   p_plc: {
     ...wrapPanelPart('p_plc', (s, o) => {
       const di = WS_DI_BITS.map((b, idx) =>

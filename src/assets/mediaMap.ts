@@ -12,7 +12,7 @@ export const PART_PHOTOS = {
   v20x_s: asset('assets/parts/v20x_s.webp'),
   edr: asset('assets/parts/edr.webp'),
   edr_s: asset('assets/parts/edr_s.webp'),
-  ktp: asset('assets/aistudio/IMG_3522_49b9628d.jpeg'),
+  ktp: asset('assets/aistudio/ktp400_face.webp'),
   legrand: asset('assets/parts/legrand.webp'),
   legrand_s: asset('assets/parts/legrand_s.webp'),
   schrack: asset('assets/parts/schrack.webp'),
@@ -76,15 +76,6 @@ export function partImage(id: string, scale = 1, lod = ''): string {
   const tf = scale !== 1 ? ` transform="scale(${scale})"` : '';
   return `<image href="${href}" width="${dim.w}" height="${dim.h}"${tf}/>`;
 }
-
-export const STUDIO_ASSETS = {
-  panelBackplate: asset('src/assets/images/panel_backplate_rails_1797060421631.jpg'),
-  doorHmi: asset('src/assets/images/cabinet_door_hmi_1797060422735.jpg'),
-  mcbFuses: asset('src/assets/images/industrial_mcb_breakers_1797060422867.jpg'),
-  pushbuttons: asset('src/assets/images/industrial_pushbuttons_1797060423040.jpg'),
-  gearedMotor: asset('src/assets/images/geared_motor_unit_1797060423199.jpg'),
-  signalTower: asset('src/assets/images/signal_tower_beacon_1797060425155.jpg'),
-} as const;
 
 export const MANUAL_SHEETS = Array.from({ length: 9 }, (_, i) => ({
   id: i + 1,

@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>شرح برنامج الـ PLC بالكامل — S7-1200 كاروسيل كوشا</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 10px 32px;
+    }
+    .bar {
+      width: 100%;
+      max-width: 1120px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .bar-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .bar-sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #38bdf8;
+      background: #0284c7;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 15px;
+      border-radius: 7px;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+    button.sec {
+      background: #334155;
+      border-color: #475569;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 1120px;
+      background: #ffffff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      direction: ltr;
+    }
+    svg#studySvg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #ffffff;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .bar { display: none; }
+      .wrap { border-radius: 0; box-shadow: none; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div>
+      <div class="bar-title">شرح برنامج الـ PLC بالكامل — S7-1200 Main [OB1]</div>
+      <div class="bar-sub">الـ 10 سطور الصحيحة 100% + جدول المداخل والمخارج + شرح مبسّط تحت كل سطر</div>
+    </div>
+    <div class="btns">
+      <button id="btnPng" type="button">حفظ كصورة PNG</button>
+      <button id="btnPrint" class="sec" type="button">طباعة / PDF</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <svg id="studySvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 3050" width="1120" height="3050">
+      <defs>
+        <style>
+          .title-ar { font: 700 20px Tahoma,'Segoe UI',Arial,sans-serif; fill: #ffffff; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+          .sub-ar { font: 600 12.5px Tahoma,'Segoe UI',Arial,sans-serif; fill: #cbd5e1; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+          .badge-en { font: 700 12px 'Consolas','DejaVu Sans Mono',monospace; fill: #38bdf8; text-anchor: start; }
+
+          .leg-hdr { font: 700 12.5px Tahoma,'Segoe UI',Arial,sans-serif; fill: #0f172a; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+          .leg-row { font: 600 11px Tahoma,'Segoe UI',Arial,sans-serif; fill: #1e293b; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+
+          .nw-badge-txt { font: 700 12.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #ffffff; text-anchor: middle; }
+          .nw-title-ar { font: 700 13.5px Tahoma,'Segoe UI',Arial,sans-serif; fill: #0f172a; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+
+          .addr { font: 700 12px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+          .addr-l { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0369a1; text-anchor: start; }
+          .addr-r { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0369a1; text-anchor: end; }
+          .sub-lbl { font: 600 10.5px Tahoma,'Segoe UI',Arial,sans-serif; fill: #475569; direction: rtl; unicode-bidi: embed; text-anchor: middle; }
+          .db-inst { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+          .blk-op { font: 700 13px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+          .blk-type { font: 600 10px 'Consolas','DejaVu Sans Mono',monospace; fill: #334155; text-anchor: middle; }
+          .pin { font: 600 11px 'Consolas','DejaVu Sans Mono',monospace; fill: #1e293b; }
+          .lit { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #b45309; }
+          .edge { font: 700 12.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+
+          .note-lbl { font: 700 12px Tahoma,'Segoe UI',Arial,sans-serif; fill: #92400e; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+          .note-txt { font: 600 12px Tahoma,'Segoe UI',Arial,sans-serif; fill: #1e293b; direction: rtl; unicode-bidi: embed; text-anchor: start; }
+
+          .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+          .nw-bar { fill: #eff6ff; stroke: #bfdbfe; stroke-width: 1; }
+          .note-box { fill: #fffbeb; stroke: #fde68a; stroke-width: 1.2; }
+
+          .rail { stroke: #0f172a; stroke-width: 3; }
+          .w { stroke: #1e293b; stroke-width: 1.9; fill: none; stroke-linecap: square; stroke-linejoin: miter; }
+          .ct { stroke: #0f172a; stroke-width: 2.2; fill: none; stroke-linecap: round; }
+          .bx { fill: #f8fafc; stroke: #334155; stroke-width: 1.6; }
+          .bx-hdr { fill: #e0f2fe; stroke: #334155; stroke-width: 1.2; }
+        </style>
+      </defs>
+
+      <!-- Full white background -->
+      <rect x="0" y="0" width="1120" height="3050" fill="#ffffff" />
+
+      <!-- ===================== TOP HEADER BANNER ===================== -->
+      <rect x="0" y="0" width="1120" height="76" fill="#0f172a" />
+      <text x="1096" y="34" class="title-ar">شرح برنامج الـ PLC بالكامل — كاروسيل كوشا (Siemens S7-1200)</text>
+      <text x="1096" y="58" class="sub-ar">Main [OB1] • 10 سطور لدر كاملة ومعتمدة 100% + شرح مبسّط لوظيفة كل سطر وكل ملامس</text>
+      <text x="24" y="32" class="badge-en">CPU 1215C DC/DC/RLY</text>
+      <text x="24" y="52" class="badge-en">SB 1232 AQ (QW80) • SM 1221 (IB2/IB3)</text>
+
+      <!-- ===================== QUICK STUDY CHEAT SHEET ===================== -->
+      <!-- Right Card: Inputs %I -->
+      <rect x="754" y="88" width="346" height="236" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4" />
+      <rect x="754" y="88" width="346" height="30" rx="6" fill="#dbeafe" stroke="#94a3b8" stroke-width="1.2" />
+      <text x="1086" y="108" class="leg-hdr">1) المداخل %I (الإشارات اللي داخلة للـ PLC)</text>
+      <text x="1086" y="138" class="leg-row">• %I0.0 : أمر تشغيل اللوحة (ملامس كونتاكتور 2K1)</text>
+      <text x="1086" y="164" class="leg-row">• %I0.1 : حرارة الموتور الزائدة (أوفرهيت = 1 يوقف)</text>
+      <text x="1086" y="190" class="leg-row">• %I0.2 : حساس عدّ الإنتاج (Limit Switch القطع)</text>
+      <text x="1086" y="216" class="leg-row">• %I0.3 / %I0.6 : زر مساعدة HELP (شمال / يمين)</text>
+      <text x="1086" y="242" class="leg-row">• %I0.4 / %I0.7 : زر إيقاف STOP (شمال / يمين)</text>
+      <text x="1086" y="268" class="leg-row">• %I0.5 / %I1.0 : طوارئ E-Stop (شمال / يمين)</text>
+      <text x="1086" y="294" class="leg-row">• %IB2 / %IB3 : كارت الستيشنات الـ 16 (شمال / يمين)</text>
+
+      <!-- Middle Card: Outputs %Q -->
+      <rect x="388" y="88" width="352" height="236" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4" />
+      <rect x="388" y="88" width="352" height="30" rx="6" fill="#dcfce7" stroke="#94a3b8" stroke-width="1.2" />
+      <text x="726" y="108" class="leg-hdr">2) المخارج %Q (الأوامر اللي طالعة من الـ PLC)</text>
+      <text x="726" y="138" class="leg-row">• %Q0.0 : ريلاي كمبيوتر العرض R1 (دايماً شغال)</text>
+      <text x="726" y="164" class="leg-row">• %Q0.1 : ريلاي الإنفرتر R2 (أمر تشغيل السير)</text>
+      <text x="726" y="190" class="leg-row">• %Q0.2 : لمبة البرج الحمراء (طوارئ — فلاش)</text>
+      <text x="726" y="216" class="leg-row">• %Q0.3 : لمبة البرج الخضراء (شغال طبيعي — ثابت)</text>
+      <text x="726" y="242" class="leg-row">• %Q0.4 : لمبة البرج الصفراء (استعداد / تحذير)</text>
+      <text x="726" y="268" class="leg-row">• %Q0.5 / %Q0.6 : لمبات اليمين R3 / الشمال R4</text>
+      <text x="726" y="294" class="leg-row">• %Q0.7 : الجرس (3ث) • %QW80 : سرعة 0–10V</text>
+
+      <!-- Left Card: Memory, DB & Symbols -->
+      <rect x="20" y="88" width="354" height="236" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4" />
+      <rect x="20" y="88" width="354" height="30" rx="6" fill="#fef3c7" stroke="#94a3b8" stroke-width="1.2" />
+      <text x="360" y="108" class="leg-hdr">3) الميموري والـ DB ورموز قراءة اللدر</text>
+      <text x="360" y="138" class="leg-row">• %M0.5 : نبضة فلاش 1Hz (تقلب 1 و 0 كل ثانية)</text>
+      <text x="360" y="164" class="leg-row">• %M3.0 : زر Reset Target من شاشة HMI</text>
+      <text x="360" y="190" class="leg-row">• %M2.0 / %M2.1 : ذاكرة الحافة الصاعدة والهابطة</text>
+      <text x="360" y="216" class="leg-row">• DB1 : قيم الشاشة (Target/Actual/Diff/Time)</text>
+      <text x="360" y="242" class="leg-row">• DB2 : حالة الستيشنات الـ 16 لكمبيوتر العرض</text>
+      <text x="360" y="268" class="leg-row">• | | مفتوح NO (يمر=1) • |/| مقفول NC (يمر=0)</text>
+      <text x="360" y="294" class="leg-row">• ( ) ملف الخرج • |P| نبضة تشغيل • |N| نبضة توقف</text>
+
+      <!-- ===================== NETWORK 1 ===================== -->
+      <g transform="translate(20, 338)">
+        <rect x="0" y="0" width="1080" height="148" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 1</text>
+        <text x="1066" y="19" class="nw-title-ar">تشغيل ريلاي كمبيوتر العرض R1 (مباشر على خط الكهرباء)</text>
+
+        <line x1="30" y1="34" x2="30" y2="90" class="rail" />
+        <line x1="30" y1="62" x2="914" y2="62" class="w" />
+        <line x1="948" y1="62" x2="1050" y2="62" class="w" />
+        <path d="M 919 50 Q 910 62 919 74" class="ct" />
+        <path d="M 943 50 Q 952 62 943 74" class="ct" />
+        <text x="931" y="45" class="addr">%Q0.0</text>
+        <text x="931" y="88" class="sub-lbl">ريلاي كمبيوتر R1</text>
+
+        <rect x="14" y="98" width="1052" height="42" rx="5" class="note-box" />
+        <text x="1054" y="115" class="note-txt">مفيش أي ملامسات قبل %Q0.0، يعني أول ما الـ PLC يدخل وضع RUN الكهرباء بتوصل للخرج فوراً ودايماً.</text>
+        <text x="1054" y="133" class="note-txt">النتيجة: ريلاي R1 يلقط ويشغّل كمبيوتر العرض، ويفضل شغال طول ما اللوحة والـ PLC شغالين.</text>
+      </g>
+
+      <!-- ===================== NETWORK 2 ===================== -->
+      <g transform="translate(20, 498)">
+        <rect x="0" y="0" width="1080" height="224" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 2</text>
+        <text x="1066" y="19" class="nw-title-ar">تايمر تأخير طلب المساعدة HELP (يستنى 5 ثواني قبل ما يوقف السير)</text>
+
+        <line x1="30" y1="34" x2="30" y2="156" class="rail" />
+
+        <!-- %I0.3 -->
+        <line x1="30" y1="74" x2="120" y2="74" class="w" />
+        <line x1="120" y1="63" x2="120" y2="85" class="ct" />
+        <line x1="136" y1="63" x2="136" y2="85" class="ct" />
+        <line x1="136" y1="74" x2="226" y2="74" class="w" />
+        <text x="128" y="56" class="addr">%I0.3</text>
+        <text x="128" y="99" class="sub-lbl">مساعدة شمال</text>
+
+        <!-- %I0.6 -->
+        <line x1="30" y1="134" x2="120" y2="134" class="w" />
+        <line x1="120" y1="123" x2="120" y2="145" class="ct" />
+        <line x1="136" y1="123" x2="136" y2="145" class="ct" />
+        <line x1="136" y1="134" x2="226" y2="134" class="w" />
+        <text x="128" y="116" class="addr">%I0.6</text>
+        <text x="128" y="159" class="sub-lbl">مساعدة يمين</text>
+
+        <line x1="226" y1="74" x2="226" y2="134" class="w" />
+        <line x1="226" y1="74" x2="352" y2="74" class="w" />
+        <line x1="352" y1="74" x2="352" y2="104" class="w" />
+        <line x1="352" y1="104" x2="372" y2="104" class="w" />
+
+        <!-- TON Block -->
+        <text x="448" y="45" class="db-inst">%DB3 "T1_HELP"</text>
+        <rect x="372" y="52" width="152" height="92" rx="3" class="bx" />
+        <rect x="372" y="52" width="152" height="32" rx="3" class="bx-hdr" />
+        <text x="448" y="67" class="blk-op">TON</text>
+        <text x="448" y="79" class="blk-type">On-Delay Timer</text>
+        <text x="380" y="108" class="pin">IN</text>
+        <text x="380" y="132" class="pin">PT</text>
+        <text x="516" y="108" class="pin" text-anchor="end">Q</text>
+        <text x="516" y="132" class="pin" text-anchor="end">ET</text>
+
+        <line x1="356" y1="128" x2="372" y2="128" class="w" />
+        <text x="350" y="132" class="lit" text-anchor="end">T#5s</text>
+        <line x1="524" y1="104" x2="584" y2="104" class="w" />
+        <text x="592" y="108" class="addr-l">"T1_HELP".Q</text>
+        <text x="738" y="108" class="sub-lbl">يُستخدم في السطر 3 لإيقاف السير</text>
+        <line x1="524" y1="128" x2="548" y2="128" class="w" />
+        <text x="554" y="132" class="pin">...</text>
+
+        <rect x="14" y="168" width="1052" height="48" rx="5" class="note-box" />
+        <text x="1054" y="187" class="note-txt">التوازي (OR) بين %I0.3 و %I0.6 معناه لو أي عامل شمال أو يمين داس HELP، التايمر TON يبدأ يعدّ 5 ثواني.</text>
+        <text x="1054" y="206" class="note-txt">معلومة مهمة: لو شال إيده قبل الـ 5 ثواني التايمر يتصفر والسير يكمل؛ لو فضلت مضغوطة 5 ثواني يخرج "T1_HELP".Q = 1 فيوقف السير في السطر 3.</text>
+      </g>
+
+      <!-- ===================== NETWORK 3 ===================== -->
+      <g transform="translate(20, 734)">
+        <rect x="0" y="0" width="1080" height="166" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 3</text>
+        <text x="1066" y="19" class="nw-title-ar">أمر تشغيل السير / ريلاي الإنفرتر R2 (كل شروط التشغيل والأمان على التوالي)</text>
+
+        <line x1="30" y1="34" x2="30" y2="98" class="rail" />
+
+        <!-- NO %I0.0 -->
+        <line x1="30" y1="68" x2="106" y2="68" class="w" />
+        <line x1="106" y1="57" x2="106" y2="79" class="ct" />
+        <line x1="122" y1="57" x2="122" y2="79" class="ct" />
+        <text x="114" y="50" class="addr">%I0.0</text>
+        <text x="114" y="94" class="sub-lbl">كونتاكتور 2K1</text>
+
+        <!-- NC %I0.1 -->
+        <line x1="122" y1="68" x2="244" y2="68" class="w" />
+        <line x1="244" y1="57" x2="244" y2="79" class="ct" />
+        <line x1="260" y1="57" x2="260" y2="79" class="ct" />
+        <line x1="246" y1="77" x2="258" y2="59" class="ct" />
+        <text x="252" y="50" class="addr">%I0.1</text>
+        <text x="252" y="94" class="sub-lbl">حرارة موتور</text>
+
+        <!-- NC %I0.4 -->
+        <line x1="260" y1="68" x2="382" y2="68" class="w" />
+        <line x1="382" y1="57" x2="382" y2="79" class="ct" />
+        <line x1="398" y1="57" x2="398" y2="79" class="ct" />
+        <line x1="384" y1="77" x2="396" y2="59" class="ct" />
+        <text x="390" y="50" class="addr">%I0.4</text>
+        <text x="390" y="94" class="sub-lbl">ستوب شمال</text>
+
+        <!-- NC %I0.7 -->
+        <line x1="398" y1="68" x2="520" y2="68" class="w" />
+        <line x1="520" y1="57" x2="520" y2="79" class="ct" />
+        <line x1="536" y1="57" x2="536" y2="79" class="ct" />
+        <line x1="522" y1="77" x2="534" y2="59" class="ct" />
+        <text x="528" y="50" class="addr">%I0.7</text>
+        <text x="528" y="94" class="sub-lbl">ستوب يمين</text>
+
+        <!-- NC "T1_HELP".Q -->
+        <line x1="536" y1="68" x2="668" y2="68" class="w" />
+        <line x1="668" y1="57" x2="668" y2="79" class="ct" />
+        <line x1="684" y1="57" x2="684" y2="79" class="ct" />
+        <line x1="670" y1="77" x2="682" y2="59" class="ct" />
+        <text x="676" y="50" class="db-inst">"T1_HELP".Q</text>
+        <text x="676" y="94" class="sub-lbl">مساعدة 5ث</text>
+
+        <line x1="684" y1="68" x2="914" y2="68" class="w" />
+        <line x1="948" y1="68" x2="1050" y2="68" class="w" />
+        <path d="M 919 56 Q 910 68 919 80" class="ct" />
+        <path d="M 943 56 Q 952 68 943 80" class="ct" />
+        <text x="931" y="50" class="addr">%Q0.1</text>
+        <text x="931" y="94" class="sub-lbl">ريلاي الإنفرتر R2</text>
+
+        <rect x="14" y="108" width="1052" height="50" rx="5" class="note-box" />
+        <text x="1054" y="127" class="note-txt">دول 5 شروط على التوالي (AND) — لازم %I0.0 يكون شغال (=1)، ومفيش لا حرارة موتور ولا ستوب شمال/يمين ولا مساعدة 5 ثواني.</text>
+        <text x="1054" y="147" class="note-txt">النتيجة: أي مانع فيهم لو بقى 1، الملامس المقفول |/| بتاعه يفتح فيقطع السكة عن %Q0.1 ويفصل ريلاي R2 ويوقف السير فوراً.</text>
+      </g>
+
+      <!-- ===================== NETWORK 4 ===================== -->
+      <g transform="translate(20, 912)">
+        <rect x="0" y="0" width="1080" height="258" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 4</text>
+        <text x="1066" y="19" class="nw-title-ar">التحكم العكسي في سرعة السير — تحويل زمن الدورة Task_Time إلى 0–10V (%QW80)</text>
+
+        <line x1="30" y1="34" x2="30" y2="188" class="rail" />
+
+        <!-- LIMIT -->
+        <line x1="30" y1="88" x2="180" y2="88" class="w" />
+        <rect x="180" y="44" width="126" height="136" rx="3" class="bx" />
+        <rect x="180" y="44" width="126" height="32" rx="3" class="bx-hdr" />
+        <text x="243" y="59" class="blk-op">LIMIT</text>
+        <text x="243" y="71" class="blk-type">Real (حماية)</text>
+        <text x="188" y="92" class="pin">EN</text>
+        <text x="188" y="118" class="pin">MN</text>
+        <text x="188" y="142" class="pin">IN</text>
+        <text x="188" y="166" class="pin">MX</text>
+        <text x="298" y="92" class="pin" text-anchor="end">ENO</text>
+        <text x="298" y="118" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="168" y1="114" x2="180" y2="114" class="w" />
+        <text x="163" y="118" class="lit" text-anchor="end">0.5</text>
+        <line x1="168" y1="138" x2="180" y2="138" class="w" />
+        <text x="163" y="142" class="addr-r">"DB1".Task_Time</text>
+        <line x1="168" y1="162" x2="180" y2="162" class="w" />
+        <text x="163" y="166" class="lit" text-anchor="end">5.0</text>
+        <line x1="306" y1="114" x2="318" y2="114" class="w" />
+        <text x="323" y="118" class="addr-l">#rTime</text>
+
+        <line x1="306" y1="88" x2="478" y2="88" class="w" />
+
+        <!-- NORM_X -->
+        <rect x="478" y="44" width="132" height="136" rx="3" class="bx" />
+        <rect x="478" y="44" width="132" height="32" rx="3" class="bx-hdr" />
+        <text x="544" y="59" class="blk-op">NORM_X</text>
+        <text x="544" y="71" class="blk-type">Real → Real (0..1)</text>
+        <text x="486" y="92" class="pin">EN</text>
+        <text x="486" y="118" class="pin">MIN</text>
+        <text x="486" y="142" class="pin">VALUE</text>
+        <text x="486" y="166" class="pin">MAX</text>
+        <text x="602" y="92" class="pin" text-anchor="end">ENO</text>
+        <text x="602" y="118" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="466" y1="114" x2="478" y2="114" class="w" />
+        <text x="461" y="118" class="lit" text-anchor="end">0.5</text>
+        <line x1="466" y1="138" x2="478" y2="138" class="w" />
+        <text x="461" y="142" class="addr-r">#rTime</text>
+        <line x1="466" y1="162" x2="478" y2="162" class="w" />
+        <text x="461" y="166" class="lit" text-anchor="end">5.0</text>
+        <line x1="610" y1="114" x2="622" y2="114" class="w" />
+        <text x="627" y="118" class="addr-l">#rNorm</text>
+
+        <line x1="610" y1="88" x2="782" y2="88" class="w" />
+
+        <!-- SCALE_X -->
+        <rect x="782" y="44" width="134" height="136" rx="3" class="bx" />
+        <rect x="782" y="44" width="134" height="32" rx="3" class="bx-hdr" />
+        <text x="849" y="59" class="blk-op">SCALE_X</text>
+        <text x="849" y="71" class="blk-type">Real → Int (عكسي)</text>
+        <text x="790" y="92" class="pin">EN</text>
+        <text x="790" y="118" class="pin">MIN</text>
+        <text x="790" y="142" class="pin">VALUE</text>
+        <text x="790" y="166" class="pin">MAX</text>
+        <text x="908" y="92" class="pin" text-anchor="end">ENO</text>
+        <text x="908" y="118" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="770" y1="114" x2="782" y2="114" class="w" />
+        <text x="765" y="118" class="lit" text-anchor="end">27648</text>
+        <line x1="770" y1="138" x2="782" y2="138" class="w" />
+        <text x="765" y="142" class="addr-r">#rNorm</text>
+        <line x1="770" y1="162" x2="782" y2="162" class="w" />
+        <text x="765" y="166" class="lit" text-anchor="end">2765</text>
+
+        <line x1="916" y1="88" x2="944" y2="88" class="w" />
+        <line x1="916" y1="114" x2="932" y2="114" class="w" />
+        <text x="938" y="118" class="addr-l">%QW80</text>
+        <text x="975" y="140" class="sub-lbl">كارت SB 1232</text>
+        <text x="975" y="156" class="sub-lbl">(0–10V للإنفرتر)</text>
+
+        <rect x="14" y="196" width="1052" height="54" rx="5" class="note-box" />
+        <text x="1054" y="216" class="note-txt">3 مراحل متتالية: 1) LIMIT بيحمي السير لو الشاشة بعتت رقم غلط زي 0 فيحبسه بين 0.5 و 5.0 دقيقة  2) NORM_X بيحوله لنسبة من 0 إلى 1.</text>
+        <text x="1054" y="237" class="note-txt">3) SCALE_X معكوس عمداً (MIN=27648 و MAX=2765) لأن العلاقة عكسية: 0.5 دقيقة = أسرع (10V / 50Hz) • 5.0 دقائق = أبطأ (1V / 5Hz).</text>
+      </g>
+
+      <!-- ===================== NETWORK 5 ===================== -->
+      <g transform="translate(20, 1182)">
+        <rect x="0" y="0" width="1080" height="272" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 5</text>
+        <text x="1066" y="19" class="nw-title-ar">عدّاد الإنتاج الصاعد CTU (حساس %I0.2) + حساب الفرق عن التارجت SUB</text>
+
+        <line x1="30" y1="34" x2="30" y2="202" class="rail" />
+
+        <!-- Branch 1: %I0.2 -> CTU -->
+        <line x1="30" y1="100" x2="104" y2="100" class="w" />
+        <line x1="104" y1="89" x2="104" y2="111" class="ct" />
+        <line x1="120" y1="89" x2="120" y2="111" class="ct" />
+        <text x="112" y="82" class="addr">%I0.2</text>
+        <text x="112" y="126" class="sub-lbl">حساس العدّ</text>
+        <line x1="120" y1="100" x2="278" y2="100" class="w" />
+
+        <text x="352" y="48" class="db-inst">%DB4 "C1_PROD"</text>
+        <rect x="278" y="56" width="148" height="114" rx="3" class="bx" />
+        <rect x="278" y="56" width="148" height="32" rx="3" class="bx-hdr" />
+        <text x="352" y="71" class="blk-op">CTU</text>
+        <text x="352" y="83" class="blk-type">Int (عدّاد صاعد)</text>
+        <text x="286" y="104" class="pin">CU</text>
+        <text x="286" y="130" class="pin">R</text>
+        <text x="286" y="156" class="pin">PV</text>
+        <text x="418" y="104" class="pin" text-anchor="end">Q</text>
+        <text x="418" y="156" class="pin" text-anchor="end">CV</text>
+
+        <line x1="264" y1="126" x2="278" y2="126" class="w" />
+        <text x="258" y="130" class="addr-r">%M3.0</text>
+        <text x="200" y="130" class="sub-lbl">زر تصفير</text>
+        <line x1="264" y1="152" x2="278" y2="152" class="w" />
+        <text x="258" y="156" class="addr-r">"DB1".Target</text>
+
+        <line x1="426" y1="100" x2="442" y2="100" class="w" />
+        <text x="448" y="104" class="addr-l">%M10.4</text>
+        <line x1="426" y1="152" x2="442" y2="152" class="w" />
+        <text x="448" y="156" class="addr-l">"DB1".Actual</text>
+
+        <!-- Branch 2: SUB -->
+        <line x1="30" y1="194" x2="594" y2="194" class="w" />
+        <line x1="594" y1="194" x2="594" y2="100" class="w" />
+        <line x1="594" y1="100" x2="714" y2="100" class="w" />
+
+        <rect x="714" y="56" width="148" height="114" rx="3" class="bx" />
+        <rect x="714" y="56" width="148" height="32" rx="3" class="bx-hdr" />
+        <text x="788" y="71" class="blk-op">SUB</text>
+        <text x="788" y="83" class="blk-type">Int (طرح مستمر)</text>
+        <text x="722" y="104" class="pin">EN</text>
+        <text x="722" y="130" class="pin">IN1</text>
+        <text x="722" y="156" class="pin">IN2</text>
+        <text x="854" y="104" class="pin" text-anchor="end">ENO</text>
+        <text x="854" y="130" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="700" y1="126" x2="714" y2="126" class="w" />
+        <text x="694" y="130" class="addr-r">"DB1".Actual</text>
+        <line x1="700" y1="152" x2="714" y2="152" class="w" />
+        <text x="694" y="156" class="addr-r">"DB1".Target</text>
+
+        <line x1="862" y1="100" x2="886" y2="100" class="w" />
+        <line x1="862" y1="126" x2="878" y2="126" class="w" />
+        <text x="884" y="130" class="addr-l">"DB1".Diff</text>
+
+        <rect x="14" y="210" width="1052" height="54" rx="5" class="note-box" />
+        <text x="1054" y="230" class="note-txt">العدّاد CTU: كل قطعة تعدّي قدام الحساس %I0.2 تزوّد العدّاد بـ 1 وتطلع الرقم في "DB1".Actual للشاشة، وزر Reset Target (%M3.0) بيصفره.</text>
+        <text x="1054" y="251" class="note-txt">الطرح SUB: متوصل على فرع مستقل عشان يحسب باستمرار (الفعلي Actual − التارجت Target) ويبعت الفرق لـ "DB1".Diff يظهر على الشاشة.</text>
+      </g>
+
+      <!-- ===================== NETWORK 6 ===================== -->
+      <g transform="translate(20, 1466)">
+        <rect x="0" y="0" width="1080" height="206" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 6</text>
+        <text x="1066" y="19" class="nw-title-ar">لمبة البرج الحمراء (%Q0.2) — تنبيه الطوارئ بفلاش 1Hz</text>
+
+        <line x1="30" y1="34" x2="30" y2="140" class="rail" />
+
+        <line x1="30" y1="64" x2="120" y2="64" class="w" />
+        <line x1="120" y1="53" x2="120" y2="75" class="ct" />
+        <line x1="136" y1="53" x2="136" y2="75" class="ct" />
+        <line x1="136" y1="64" x2="226" y2="64" class="w" />
+        <text x="128" y="48" class="addr">%I0.5</text>
+        <text x="128" y="89" class="sub-lbl">طوارئ شمال</text>
+
+        <line x1="30" y1="122" x2="120" y2="122" class="w" />
+        <line x1="120" y1="111" x2="120" y2="133" class="ct" />
+        <line x1="136" y1="111" x2="136" y2="133" class="ct" />
+        <line x1="136" y1="122" x2="226" y2="122" class="w" />
+        <text x="128" y="106" class="addr">%I1.0</text>
+        <text x="128" y="146" class="sub-lbl">طوارئ يمين</text>
+
+        <line x1="226" y1="64" x2="226" y2="122" class="w" />
+        <line x1="226" y1="64" x2="338" y2="64" class="w" />
+
+        <line x1="338" y1="53" x2="338" y2="75" class="ct" />
+        <line x1="354" y1="53" x2="354" y2="75" class="ct" />
+        <text x="346" y="48" class="addr">%M0.5</text>
+        <text x="346" y="89" class="sub-lbl">فلاش 1Hz</text>
+
+        <line x1="354" y1="64" x2="914" y2="64" class="w" />
+        <line x1="948" y1="64" x2="1050" y2="64" class="w" />
+        <path d="M 919 52 Q 910 64 919 76" class="ct" />
+        <path d="M 943 52 Q 952 64 943 76" class="ct" />
+        <text x="931" y="48" class="addr">%Q0.2</text>
+        <text x="931" y="89" class="sub-lbl">لمبة حمراء</text>
+
+        <rect x="14" y="152" width="1052" height="46" rx="5" class="note-box" />
+        <text x="1054" y="171" class="note-txt">لو أي زر طوارئ شمال (%I0.5) أو يمين (%I1.0) اتضغط، الإشارة تعدّي على نبضة الساعة %M0.5.</text>
+        <text x="1054" y="189" class="note-txt">النتيجة: لمبة البرج الحمراء %Q0.2 تنور وتطفي (فلاش مرة كل ثانية) طول ما الطوارئ مضغوطة.</text>
+      </g>
+
+      <!-- ===================== NETWORK 7 ===================== -->
+      <g transform="translate(20, 1684)">
+        <rect x="0" y="0" width="1080" height="164" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 7</text>
+        <text x="1066" y="19" class="nw-title-ar">لمبة البرج الخضراء (%Q0.3) — السير شغال طبيعي بدون مساعدة</text>
+
+        <line x1="30" y1="34" x2="30" y2="96" class="rail" />
+
+        <line x1="30" y1="66" x2="120" y2="66" class="w" />
+        <line x1="120" y1="55" x2="120" y2="77" class="ct" />
+        <line x1="136" y1="55" x2="136" y2="77" class="ct" />
+        <text x="128" y="48" class="addr">%Q0.1</text>
+        <text x="128" y="92" class="sub-lbl">السير شغال</text>
+
+        <line x1="136" y1="66" x2="274" y2="66" class="w" />
+        <line x1="274" y1="55" x2="274" y2="77" class="ct" />
+        <line x1="290" y1="55" x2="290" y2="77" class="ct" />
+        <line x1="276" y1="75" x2="288" y2="57" class="ct" />
+        <text x="282" y="48" class="addr">%I0.3</text>
+        <text x="282" y="92" class="sub-lbl">لا مساعدة شمال</text>
+
+        <line x1="290" y1="66" x2="428" y2="66" class="w" />
+        <line x1="428" y1="55" x2="428" y2="77" class="ct" />
+        <line x1="444" y1="55" x2="444" y2="77" class="ct" />
+        <line x1="430" y1="75" x2="442" y2="57" class="ct" />
+        <text x="436" y="48" class="addr">%I0.6</text>
+        <text x="436" y="92" class="sub-lbl">لا مساعدة يمين</text>
+
+        <line x1="444" y1="66" x2="914" y2="66" class="w" />
+        <line x1="948" y1="66" x2="1050" y2="66" class="w" />
+        <path d="M 919 54 Q 910 66 919 78" class="ct" />
+        <path d="M 943 54 Q 952 66 943 78" class="ct" />
+        <text x="931" y="48" class="addr">%Q0.3</text>
+        <text x="931" y="92" class="sub-lbl">لمبة خضراء</text>
+
+        <rect x="14" y="106" width="1052" height="50" rx="5" class="note-box" />
+        <text x="1054" y="125" class="note-txt">اللمبة الخضراء تنور ثابت بشرط السير يكون شغال (%Q0.1 = 1) ومفيش أي طلب مساعدة لا شمال (%I0.3) ولا يمين (%I0.6).</text>
+        <text x="1054" y="145" class="note-txt">ليه حطينا ملامسات HELP مقفولة؟ عشان لحظة ما حد يطلب مساعدة تطفي الخضراء فوراً وتبدأ الصفراء تفلش خلال الـ 5 ثواني قبل التوقف.</text>
+      </g>
+
+      <!-- ===================== NETWORK 8 ===================== -->
+      <g transform="translate(20, 1860)">
+        <rect x="0" y="0" width="1080" height="342" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 8</text>
+        <text x="1066" y="19" class="nw-title-ar">لمبة البرج الصفراء (%Q0.4) — حالتين: تحذير فلاش 1Hz أو استعداد ثابت (Standby)</text>
+
+        <line x1="30" y1="34" x2="30" y2="270" class="rail" />
+
+        <!-- Warning Flash Branch -->
+        <line x1="30" y1="60" x2="120" y2="60" class="w" />
+        <line x1="120" y1="49" x2="120" y2="71" class="ct" />
+        <line x1="136" y1="49" x2="136" y2="71" class="ct" />
+        <line x1="136" y1="60" x2="226" y2="60" class="w" />
+        <text x="128" y="44" class="addr">%I0.3</text>
+
+        <line x1="30" y1="104" x2="120" y2="104" class="w" />
+        <line x1="120" y1="93" x2="120" y2="115" class="ct" />
+        <line x1="136" y1="93" x2="136" y2="115" class="ct" />
+        <line x1="136" y1="104" x2="226" y2="104" class="w" />
+        <text x="128" y="88" class="addr">%I0.6</text>
+
+        <line x1="30" y1="148" x2="120" y2="148" class="w" />
+        <line x1="120" y1="137" x2="120" y2="159" class="ct" />
+        <line x1="136" y1="137" x2="136" y2="159" class="ct" />
+        <line x1="136" y1="148" x2="226" y2="148" class="w" />
+        <text x="128" y="132" class="addr">%I0.4</text>
+
+        <line x1="30" y1="192" x2="120" y2="192" class="w" />
+        <line x1="120" y1="181" x2="120" y2="203" class="ct" />
+        <line x1="136" y1="181" x2="136" y2="203" class="ct" />
+        <line x1="136" y1="192" x2="226" y2="192" class="w" />
+        <text x="128" y="176" class="addr">%I0.7</text>
+
+        <text x="346" y="128" class="sub-lbl">الفرع العلوي: مساعدة أو ستوب ← فلاش</text>
+
+        <line x1="226" y1="60" x2="226" y2="192" class="w" />
+        <line x1="226" y1="60" x2="338" y2="60" class="w" />
+        <line x1="338" y1="49" x2="338" y2="71" class="ct" />
+        <line x1="354" y1="49" x2="354" y2="71" class="ct" />
+        <text x="346" y="44" class="addr">%M0.5</text>
+        <text x="346" y="85" class="sub-lbl">فلاش 1Hz</text>
+
+        <!-- Standby Steady Branch: 7 NC contacts -->
+        <line x1="30" y1="250" x2="90" y2="250" class="w" />
+        <line x1="90" y1="239" x2="90" y2="261" class="ct" />
+        <line x1="106" y1="239" x2="106" y2="261" class="ct" />
+        <line x1="92" y1="259" x2="104" y2="241" class="ct" />
+        <text x="98" y="234" class="addr">%Q0.3</text>
+
+        <line x1="106" y1="250" x2="196" y2="250" class="w" />
+        <line x1="196" y1="239" x2="196" y2="261" class="ct" />
+        <line x1="212" y1="239" x2="212" y2="261" class="ct" />
+        <line x1="198" y1="259" x2="210" y2="241" class="ct" />
+        <text x="204" y="234" class="addr">%I0.5</text>
+
+        <line x1="212" y1="250" x2="302" y2="250" class="w" />
+        <line x1="302" y1="239" x2="302" y2="261" class="ct" />
+        <line x1="318" y1="239" x2="318" y2="261" class="ct" />
+        <line x1="304" y1="259" x2="316" y2="241" class="ct" />
+        <text x="310" y="234" class="addr">%I1.0</text>
+
+        <line x1="318" y1="250" x2="408" y2="250" class="w" />
+        <line x1="408" y1="239" x2="408" y2="261" class="ct" />
+        <line x1="424" y1="239" x2="424" y2="261" class="ct" />
+        <line x1="410" y1="259" x2="422" y2="241" class="ct" />
+        <text x="416" y="234" class="addr">%I0.3</text>
+
+        <line x1="424" y1="250" x2="514" y2="250" class="w" />
+        <line x1="514" y1="239" x2="514" y2="261" class="ct" />
+        <line x1="530" y1="239" x2="530" y2="261" class="ct" />
+        <line x1="516" y1="259" x2="528" y2="241" class="ct" />
+        <text x="522" y="234" class="addr">%I0.6</text>
+
+        <line x1="530" y1="250" x2="620" y2="250" class="w" />
+        <line x1="620" y1="239" x2="620" y2="261" class="ct" />
+        <line x1="636" y1="239" x2="636" y2="261" class="ct" />
+        <line x1="622" y1="259" x2="634" y2="241" class="ct" />
+        <text x="628" y="234" class="addr">%I0.4</text>
+
+        <line x1="636" y1="250" x2="726" y2="250" class="w" />
+        <line x1="726" y1="239" x2="726" y2="261" class="ct" />
+        <line x1="742" y1="239" x2="742" y2="261" class="ct" />
+        <line x1="728" y1="259" x2="740" y2="241" class="ct" />
+        <text x="734" y="234" class="addr">%I0.7</text>
+
+        <line x1="742" y1="250" x2="836" y2="250" class="w" />
+        <line x1="836" y1="60" x2="836" y2="250" class="w" />
+
+        <line x1="354" y1="60" x2="914" y2="60" class="w" />
+        <line x1="948" y1="60" x2="1050" y2="60" class="w" />
+        <path d="M 919 48 Q 910 60 919 72" class="ct" />
+        <path d="M 943 48 Q 952 60 943 72" class="ct" />
+        <text x="931" y="44" class="addr">%Q0.4</text>
+        <text x="931" y="85" class="sub-lbl">لمبة صفراء</text>
+
+        <rect x="14" y="276" width="1052" height="58" rx="5" class="note-box" />
+        <text x="1054" y="296" class="note-txt">الفرع اللي فوق (تحذير فلاش): لو فيه مساعدة (%I0.3 / %I0.6) أو ستوب (%I0.4 / %I0.7)، الإشارة تعدّي على %M0.5 فالصفراء تفلش.</text>
+        <text x="1054" y="317" class="note-txt">الفرع اللي تحت (استعداد ثابت): لو مفيش خضراء ولا طوارئ ولا مساعدة ولا ستوب (الـ 7 ملامسات المقفولة)، الصفراء تنور ثابت (الخط جاهز).</text>
+      </g>
+
+      <!-- ===================== NETWORK 9 ===================== -->
+      <g transform="translate(20, 2214)">
+        <rect x="0" y="0" width="1080" height="392" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 9</text>
+        <text x="1066" y="19" class="nw-title-ar">ريليهات لمبات الجانبين — اليمين R3 (%Q0.5) والشمال R4 (%Q0.6) بفلاش 1Hz</text>
+
+        <line x1="30" y1="34" x2="30" y2="318" class="rail" />
+
+        <!-- Right side -> %Q0.5 -->
+        <line x1="30" y1="60" x2="120" y2="60" class="w" />
+        <line x1="120" y1="49" x2="120" y2="71" class="ct" />
+        <line x1="136" y1="49" x2="136" y2="71" class="ct" />
+        <line x1="136" y1="60" x2="226" y2="60" class="w" />
+        <text x="128" y="44" class="addr">%I0.6</text>
+
+        <line x1="30" y1="106" x2="120" y2="106" class="w" />
+        <line x1="120" y1="95" x2="120" y2="117" class="ct" />
+        <line x1="136" y1="95" x2="136" y2="117" class="ct" />
+        <line x1="136" y1="106" x2="226" y2="106" class="w" />
+        <text x="128" y="90" class="addr">%I0.7</text>
+
+        <line x1="30" y1="152" x2="120" y2="152" class="w" />
+        <line x1="120" y1="141" x2="120" y2="163" class="ct" />
+        <line x1="136" y1="141" x2="136" y2="163" class="ct" />
+        <line x1="136" y1="152" x2="226" y2="152" class="w" />
+        <text x="128" y="136" class="addr">%I1.0</text>
+
+        <text x="560" y="114" class="sub-lbl">أزرار الجنب اليمين (مساعدة / ستوب / طوارئ) ← فلاش لمبات اليمين</text>
+
+        <line x1="226" y1="60" x2="226" y2="152" class="w" />
+        <line x1="226" y1="60" x2="338" y2="60" class="w" />
+        <line x1="338" y1="49" x2="338" y2="71" class="ct" />
+        <line x1="354" y1="49" x2="354" y2="71" class="ct" />
+        <text x="346" y="44" class="addr">%M0.5</text>
+
+        <line x1="354" y1="60" x2="914" y2="60" class="w" />
+        <line x1="948" y1="60" x2="1050" y2="60" class="w" />
+        <path d="M 919 48 Q 910 60 919 72" class="ct" />
+        <path d="M 943 48 Q 952 60 943 72" class="ct" />
+        <text x="931" y="44" class="addr">%Q0.5</text>
+        <text x="931" y="85" class="sub-lbl">ريلاي R3 (يمين)</text>
+
+        <line x1="48" y1="178" x2="1050" y2="178" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="6 5" />
+
+        <!-- Left side -> %Q0.6 -->
+        <line x1="30" y1="212" x2="120" y2="212" class="w" />
+        <line x1="120" y1="201" x2="120" y2="223" class="ct" />
+        <line x1="136" y1="201" x2="136" y2="223" class="ct" />
+        <line x1="136" y1="212" x2="226" y2="212" class="w" />
+        <text x="128" y="196" class="addr">%I0.3</text>
+
+        <line x1="30" y1="258" x2="120" y2="258" class="w" />
+        <line x1="120" y1="247" x2="120" y2="269" class="ct" />
+        <line x1="136" y1="247" x2="136" y2="269" class="ct" />
+        <line x1="136" y1="258" x2="226" y2="258" class="w" />
+        <text x="128" y="242" class="addr">%I0.4</text>
+
+        <line x1="30" y1="304" x2="120" y2="304" class="w" />
+        <line x1="120" y1="293" x2="120" y2="315" class="ct" />
+        <line x1="136" y1="293" x2="136" y2="315" class="ct" />
+        <line x1="136" y1="304" x2="226" y2="304" class="w" />
+        <text x="128" y="288" class="addr">%I0.5</text>
+
+        <text x="560" y="266" class="sub-lbl">أزرار الجنب الشمال (مساعدة / ستوب / طوارئ) ← فلاش لمبات الشمال</text>
+
+        <line x1="226" y1="212" x2="226" y2="304" class="w" />
+        <line x1="226" y1="212" x2="338" y2="212" class="w" />
+        <line x1="338" y1="201" x2="338" y2="223" class="ct" />
+        <line x1="354" y1="201" x2="354" y2="223" class="ct" />
+        <text x="346" y="196" class="addr">%M0.5</text>
+
+        <line x1="354" y1="212" x2="914" y2="212" class="w" />
+        <line x1="948" y1="212" x2="1050" y2="212" class="w" />
+        <path d="M 919 200 Q 910 212 919 224" class="ct" />
+        <path d="M 943 200 Q 952 212 943 224" class="ct" />
+        <text x="931" y="196" class="addr">%Q0.6</text>
+        <text x="931" y="237" class="sub-lbl">ريلاي R4 (شمال)</text>
+
+        <rect x="14" y="330" width="1052" height="54" rx="5" class="note-box" />
+        <text x="1054" y="350" class="note-txt">السطر مقسوم فرعين زي بعض — أي زر في الجنب اليمين يفلّش لمبات اليمين (R3)، وأي زر في الجنب الشمال يفلّش لمبات الشمال (R4).</text>
+        <text x="1054" y="371" class="note-txt">التوزيع: اليمين = I0.6 + I0.7 + I1.0 ← %Q0.5 (R3)  •  الشمال = I0.3 + I0.4 + I0.5 ← %Q0.6 (R4).</text>
+      </g>
+
+      <!-- ===================== NETWORK 10 ===================== -->
+      <g transform="translate(20, 2618)">
+        <rect x="0" y="0" width="1080" height="408" rx="6" class="card" />
+        <rect x="0" y="0" width="1080" height="28" rx="6" class="nw-bar" />
+        <rect x="0" y="0" width="104" height="28" rx="6" fill="#1e3a8a" />
+        <text x="52" y="19" class="nw-badge-txt">Network 10</text>
+        <text x="1066" y="19" class="nw-title-ar">جرس البدء والتوقف 3 ثواني (%Q0.7) + نقل مداخل الستيشنات الـ 16 للكمبيوتر (MOVE)</text>
+
+        <line x1="30" y1="34" x2="30" y2="324" class="rail" />
+
+        <!-- %Q0.1 |P| (%M2.0) -->
+        <line x1="30" y1="74" x2="114" y2="74" class="w" />
+        <line x1="114" y1="63" x2="114" y2="85" class="ct" />
+        <line x1="142" y1="63" x2="142" y2="85" class="ct" />
+        <text x="128" y="79" class="edge">P</text>
+        <text x="128" y="56" class="addr">%Q0.1</text>
+        <text x="128" y="99" class="addr">%M2.0</text>
+        <line x1="142" y1="74" x2="226" y2="74" class="w" />
+
+        <!-- %Q0.1 |N| (%M2.1) -->
+        <line x1="30" y1="144" x2="114" y2="144" class="w" />
+        <line x1="114" y1="133" x2="114" y2="155" class="ct" />
+        <line x1="142" y1="133" x2="142" y2="155" class="ct" />
+        <text x="128" y="149" class="edge">N</text>
+        <text x="128" y="126" class="addr">%Q0.1</text>
+        <text x="128" y="169" class="addr">%M2.1</text>
+        <line x1="142" y1="144" x2="226" y2="144" class="w" />
+
+        <line x1="226" y1="74" x2="226" y2="144" class="w" />
+        <line x1="226" y1="74" x2="352" y2="74" class="w" />
+        <line x1="352" y1="74" x2="352" y2="104" class="w" />
+        <line x1="352" y1="104" x2="372" y2="104" class="w" />
+
+        <!-- TP Block -->
+        <text x="448" y="45" class="db-inst">%DB5 "T2_BELL"</text>
+        <rect x="372" y="52" width="152" height="92" rx="3" class="bx" />
+        <rect x="372" y="52" width="152" height="32" rx="3" class="bx-hdr" />
+        <text x="448" y="67" class="blk-op">TP</text>
+        <text x="448" y="79" class="blk-type">Pulse Timer (نبضة)</text>
+        <text x="380" y="108" class="pin">IN</text>
+        <text x="380" y="132" class="pin">PT</text>
+        <text x="516" y="108" class="pin" text-anchor="end">Q</text>
+        <text x="516" y="132" class="pin" text-anchor="end">ET</text>
+
+        <line x1="356" y1="128" x2="372" y2="128" class="w" />
+        <text x="350" y="132" class="lit" text-anchor="end">T#3s</text>
+        <line x1="524" y1="128" x2="548" y2="128" class="w" />
+        <text x="554" y="132" class="pin">...</text>
+
+        <!-- Q -> %Q0.7 -->
+        <line x1="524" y1="104" x2="914" y2="104" class="w" />
+        <line x1="948" y1="104" x2="1050" y2="104" class="w" />
+        <path d="M 919 92 Q 910 104 919 116" class="ct" />
+        <path d="M 943 92 Q 952 104 943 116" class="ct" />
+        <text x="931" y="88" class="addr">%Q0.7</text>
+        <text x="931" y="128" class="sub-lbl">الجرس (3 ثواني)</text>
+
+        <line x1="48" y1="194" x2="1050" y2="194" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="6 5" />
+
+        <!-- Lower branch: MOVE %IB2 & MOVE %IB3 -->
+        <line x1="30" y1="256" x2="168" y2="256" class="w" />
+
+        <rect x="168" y="218" width="144" height="90" rx="3" class="bx" />
+        <rect x="168" y="218" width="144" height="26" rx="3" class="bx-hdr" />
+        <text x="240" y="236" class="blk-op">MOVE</text>
+        <text x="176" y="260" class="pin">EN</text>
+        <text x="176" y="290" class="pin">IN</text>
+        <text x="304" y="260" class="pin" text-anchor="end">ENO</text>
+        <text x="304" y="290" class="pin" text-anchor="end">OUT1</text>
+
+        <line x1="154" y1="286" x2="168" y2="286" class="w" />
+        <text x="148" y="290" class="addr-r">%IB2</text>
+        <line x1="312" y1="286" x2="328" y2="286" class="w" />
+        <text x="334" y="290" class="addr-l">"DB2".ST1_8</text>
+        <text x="240" y="322" class="sub-lbl">ستيشنات الشمال 1–8</text>
+
+        <line x1="312" y1="256" x2="554" y2="256" class="w" />
+
+        <rect x="554" y="218" width="144" height="90" rx="3" class="bx" />
+        <rect x="554" y="218" width="144" height="26" rx="3" class="bx-hdr" />
+        <text x="626" y="236" class="blk-op">MOVE</text>
+        <text x="562" y="260" class="pin">EN</text>
+        <text x="562" y="290" class="pin">IN</text>
+        <text x="690" y="260" class="pin" text-anchor="end">ENO</text>
+        <text x="690" y="290" class="pin" text-anchor="end">OUT1</text>
+
+        <line x1="540" y1="286" x2="554" y2="286" class="w" />
+        <text x="534" y="290" class="addr-r">%IB3</text>
+        <line x1="698" y1="286" x2="714" y2="286" class="w" />
+        <text x="720" y="290" class="addr-l">"DB2".ST9_16</text>
+        <text x="626" y="322" class="sub-lbl">ستيشنات اليمين 9–16</text>
+
+        <line x1="698" y1="256" x2="736" y2="256" class="w" />
+
+        <rect x="14" y="336" width="1052" height="64" rx="5" class="note-box" />
+        <text x="1054" y="356" class="note-txt">الجرس (الجزء العلوي): |P| بتدي نبضة لحظة ما السير يشتغل (0→1)، و |N| بتدي نبضة لحظة ما السير يقف (1→0) فيشغلوا تايمر النبضة TP لمدة 3 ثواني فيرن %Q0.7.</text>
+        <text x="1054" y="378" class="note-txt">الستيشنات (الجزء السفلي): أمرين MOVE بينقلوا مداخل كارت SM 1221 (بايت %IB2 للشمال و %IB3 لليمين) إلى DB2 عشان كمبيوتر العرض يقرأ حالة الـ 16 ستيشن.</text>
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    (function () {
+      const svg = document.getElementById('studySvg');
+      document.getElementById('btnPrint').addEventListener('click', () => window.print());
+      document.getElementById('btnPng').addEventListener('click', () => {
+        const xml = new XMLSerializer().serializeToString(svg);
+        const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const scale = 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = 1120 * scale;
+          canvas.height = 3050 * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement('a');
+          a.download = 'PLC_OB1_Explained_Arabic.png';
+          a.href = canvas.toDataURL('image/png');
+          a.click();
+        };
+        img.src = url;
+      });
+    })();
+  </script>
+</body>
+</html>

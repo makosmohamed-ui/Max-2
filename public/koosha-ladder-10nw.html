@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رسمة اللدر المبسط (10 سطور) — S7-1200 كاروسيل كوشا</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 12px 28px;
+    }
+    .toolbar {
+      width: 100%;
+      max-width: 1120px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .toolbar h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .toolbar p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #38bdf8;
+      background: #0284c7;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-family: inherit;
+    }
+    button.sec {
+      background: #334155;
+      border-color: #475569;
+    }
+    .sheet-wrap {
+      width: 100%;
+      max-width: 1120px;
+      background: #ffffff;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+      direction: ltr;
+    }
+    svg#ladderSvg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <h1>اللدر المبسط (10 سطور · TIA Portal S7-1200) — كاروسيل كوشا</h1>
+      <p>CPU 1215C DC/DC/RLY + SB 1232 AQ (QW80) + SM 1221 (IB2 / IB3) · نسخة مستقلة خارج المحاكي للمقارنة</p>
+    </div>
+    <div class="btns">
+      <button id="btnPng" type="button">حفظ كصورة PNG</button>
+      <button id="btnPrint" class="sec" type="button">طباعة / PDF</button>
+    </div>
+  </div>
+
+  <div class="sheet-wrap">
+    <svg id="ladderSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1790" width="1120" height="1790">
+      <defs>
+        <style>
+          .hdr-main { font: 700 18px 'Consolas','DejaVu Sans Mono',monospace; fill: #ffffff; }
+          .hdr-sub { font: 600 13px Tahoma,Arial,sans-serif; fill: #cbd5e1; }
+          .nw-num { font: 700 14px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; }
+          .nw-ar { font: 700 15px Tahoma,'Segoe UI',Arial,sans-serif; fill: #0f172a; }
+          .addr { font: 700 13.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+          .sym { font: 600 11px 'Consolas','DejaVu Sans Mono',monospace; fill: #475569; text-anchor: middle; }
+          .sym-ar { font: 600 11px Tahoma,Arial,sans-serif; fill: #475569; text-anchor: middle; }
+          .blk-title { font: 700 13px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f172a; text-anchor: middle; }
+          .blk-pin { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #334155; }
+          .blk-val { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0369a1; }
+          .note { font: 600 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #0f766e; }
+          .rail { stroke: #0f172a; stroke-width: 3.5; }
+          .wire { stroke: #1e293b; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+          .ct { stroke: #0f172a; stroke-width: 2.6; fill: none; stroke-linecap: round; }
+          .blk { fill: #f8fafc; stroke: #334155; stroke-width: 2; rx: 4; }
+          .blk-hdr { fill: #dbeafe; stroke: #334155; stroke-width: 1.5; }
+        </style>
+      </defs>
+
+      <!-- Pure white sheet background -->
+      <rect x="0" y="0" width="1120" height="1790" fill="#ffffff" />
+
+      <!-- Top Header Banner -->
+      <rect x="0" y="0" width="1120" height="62" fill="#0f172a" />
+      <text x="24" y="28" class="hdr-main">OB1 [Main] — Koosha Carousel Simplified Ladder (10 Networks)</text>
+      <text x="24" y="49" class="hdr-sub">Siemens S7-1200 CPU 1215C DC/DC/RLY  |  SB 1232 AQ (X19: QW80 0-10V)  |  SM 1221 (IB2: I2.0-I2.7 / IB3: I3.0-I3.7)  |  Clock MB0: M0.5 (1Hz)</text>
+
+      <!-- ===================== NW 01 ===================== -->
+      <g transform="translate(0, 74)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 01</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">تشغيل ريلاي كمبيوتر العرض R1 (مباشر على البار بدون M1.2)</text>
+        <line x1="42" y1="36" x2="42" y2="96" class="rail" />
+        <line x1="42" y1="68" x2="948" y2="68" class="wire" />
+        <line x1="988" y1="68" x2="1078" y2="68" class="wire" />
+        <!-- Coil Q0.0 -->
+        <path d="M 954 53 Q 944 68 954 83" class="ct" />
+        <path d="M 982 53 Q 992 68 982 83" class="ct" />
+        <text x="968" y="46" class="addr">Q0.0</text>
+        <text x="968" y="96" class="sym">R1_PC_RUN</text>
+      </g>
+
+      <!-- ===================== NW 02 ===================== -->
+      <g transform="translate(0, 184)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 02</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">تايمر تأخير التوقف عند طلب المساعدة HELP (5 ثواني · توازي شمال أو يمين)</text>
+        <line x1="42" y1="36" x2="42" y2="150" class="rail" />
+
+        <!-- Parallel Row 0: I0.3 -->
+        <line x1="42" y1="70" x2="132" y2="70" class="wire" />
+        <line x1="132" y1="56" x2="132" y2="84" class="ct" />
+        <line x1="150" y1="56" x2="150" y2="84" class="ct" />
+        <line x1="150" y1="70" x2="245" y2="70" class="wire" />
+        <text x="141" y="49" class="addr">I0.3</text>
+        <text x="141" y="98" class="sym">HELP_LEFT</text>
+
+        <!-- Parallel Row 1: I0.6 -->
+        <line x1="42" y1="128" x2="132" y2="128" class="wire" />
+        <line x1="132" y1="114" x2="132" y2="142" class="ct" />
+        <line x1="150" y1="114" x2="150" y2="142" class="ct" />
+        <line x1="150" y1="128" x2="245" y2="128" class="wire" />
+        <text x="141" y="109" class="addr">I0.6</text>
+        <text x="141" y="156" class="sym">HELP_RIGHT</text>
+
+        <!-- Vertical OR Merge -->
+        <line x1="245" y1="70" x2="245" y2="128" class="wire" />
+        <line x1="245" y1="70" x2="360" y2="70" class="wire" />
+
+        <!-- TON Block -->
+        <rect x="360" y="42" width="230" height="96" class="blk" />
+        <rect x="360" y="42" width="230" height="24" class="blk-hdr" />
+        <text x="475" y="59" class="blk-title">TON · T1 (IEC_TIMER)</text>
+        <text x="370" y="83" class="blk-pin">IN</text>
+        <text x="370" y="105" class="blk-pin">PT:</text>
+        <text x="404" y="105" class="blk-val">T#5.0s</text>
+        <text x="578" y="83" class="blk-pin" text-anchor="end">Q</text>
+        <text x="578" y="105" class="blk-pin" text-anchor="end">ET</text>
+        <text x="475" y="128" class="sym">DB_TON_HELP</text>
+
+        <!-- Output to Coil T1.Q -->
+        <line x1="590" y1="70" x2="948" y2="70" class="wire" />
+        <line x1="988" y1="70" x2="1078" y2="70" class="wire" />
+        <path d="M 954 55 Q 944 70 954 85" class="ct" />
+        <path d="M 982 55 Q 992 70 982 85" class="ct" />
+        <text x="968" y="48" class="addr">T1.Q</text>
+        <text x="968" y="99" class="sym">HELP_5S_STOP</text>
+      </g>
+
+      <!-- ===================== NW 03 ===================== -->
+      <g transform="translate(0, 354)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 03</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">أمر تشغيل ريلاي الإنفرتر R2 (جميع شروط التشغيل والإيقاف في سطر واحد)</text>
+        <line x1="42" y1="36" x2="42" y2="106" class="rail" />
+
+        <!-- 5 Series Contacts -->
+        <line x1="42" y1="72" x2="122" y2="72" class="wire" />
+        <!-- NO I0.0 -->
+        <line x1="122" y1="58" x2="122" y2="86" class="ct" />
+        <line x1="140" y1="58" x2="140" y2="86" class="ct" />
+        <text x="131" y="51" class="addr">I0.0</text>
+        <text x="131" y="102" class="sym">2K1_RUN</text>
+
+        <line x1="140" y1="72" x2="262" y2="72" class="wire" />
+        <!-- NC I0.1 -->
+        <line x1="262" y1="58" x2="262" y2="86" class="ct" />
+        <line x1="280" y1="58" x2="280" y2="86" class="ct" />
+        <line x1="264" y1="84" x2="278" y2="60" class="ct" />
+        <text x="271" y="51" class="addr">I0.1</text>
+        <text x="271" y="102" class="sym">MOT_HOT</text>
+
+        <line x1="280" y1="72" x2="402" y2="72" class="wire" />
+        <!-- NC I0.4 -->
+        <line x1="402" y1="58" x2="402" y2="86" class="ct" />
+        <line x1="420" y1="58" x2="420" y2="86" class="ct" />
+        <line x1="404" y1="84" x2="418" y2="60" class="ct" />
+        <text x="411" y="51" class="addr">I0.4</text>
+        <text x="411" y="102" class="sym">STOP_LEFT</text>
+
+        <line x1="420" y1="72" x2="542" y2="72" class="wire" />
+        <!-- NC I0.7 -->
+        <line x1="542" y1="58" x2="542" y2="86" class="ct" />
+        <line x1="560" y1="58" x2="560" y2="86" class="ct" />
+        <line x1="544" y1="84" x2="558" y2="60" class="ct" />
+        <text x="551" y="51" class="addr">I0.7</text>
+        <text x="551" y="102" class="sym">STOP_RIGHT</text>
+
+        <line x1="560" y1="72" x2="682" y2="72" class="wire" />
+        <!-- NC T1.Q -->
+        <line x1="682" y1="58" x2="682" y2="86" class="ct" />
+        <line x1="700" y1="58" x2="700" y2="86" class="ct" />
+        <line x1="684" y1="84" x2="698" y2="60" class="ct" />
+        <text x="691" y="51" class="addr">T1.Q</text>
+        <text x="691" y="102" class="sym">HELP_5S</text>
+
+        <line x1="700" y1="72" x2="948" y2="72" class="wire" />
+        <line x1="988" y1="72" x2="1078" y2="72" class="wire" />
+        <path d="M 954 57 Q 944 72 954 87" class="ct" />
+        <path d="M 982 57 Q 992 72 982 87" class="ct" />
+        <text x="968" y="50" class="addr">Q0.1</text>
+        <text x="968" y="102" class="sym">R2_V20_RUN (8↔13)</text>
+      </g>
+
+      <!-- ===================== NW 04 ===================== -->
+      <g transform="translate(0, 474)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 04</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">تحويل زمن الدورة Task time عكسياً إلى 0–10V على SB 1232 AQ (مباشر على البار)</text>
+        <line x1="42" y1="36" x2="42" y2="148" class="rail" />
+        <line x1="42" y1="72" x2="140" y2="72" class="wire" />
+
+        <!-- NORM_X -->
+        <rect x="140" y="42" width="275" height="102" class="blk" />
+        <rect x="140" y="42" width="275" height="24" class="blk-hdr" />
+        <text x="277" y="59" class="blk-title">NORM_X (Real → Real)</text>
+        <text x="150" y="83" class="blk-pin">MIN:</text>   <text x="215" y="83" class="blk-val">0.50</text>
+        <text x="150" y="104" class="blk-pin">VALUE:</text><text x="215" y="104" class="blk-val">DB1.Task_Time</text>
+        <text x="150" y="125" class="blk-pin">MAX:</text>   <text x="215" y="125" class="blk-val">5.00</text>
+        <text x="405" y="83" class="blk-pin" text-anchor="end">ENO</text>
+        <text x="405" y="104" class="blk-val" text-anchor="end">OUT → #Norm</text>
+
+        <line x1="415" y1="72" x2="485" y2="72" class="wire" />
+
+        <!-- SCALE_X Inverse -->
+        <rect x="485" y="42" width="285" height="102" class="blk" />
+        <rect x="485" y="42" width="285" height="24" class="blk-hdr" />
+        <text x="627" y="59" class="blk-title">SCALE_X (Inverse · Real → Int)</text>
+        <text x="495" y="83" class="blk-pin">MIN:</text>   <text x="560" y="83" class="blk-val">27648 (10V)</text>
+        <text x="495" y="104" class="blk-pin">VALUE:</text><text x="560" y="104" class="blk-val">#Norm (0.0..1.0)</text>
+        <text x="495" y="125" class="blk-pin">MAX:</text>   <text x="560" y="125" class="blk-val">2765  (1V)</text>
+        <text x="760" y="104" class="blk-val" text-anchor="end">OUT → QW80</text>
+
+        <line x1="770" y1="72" x2="840" y2="72" class="wire" />
+        <rect x="840" y="48" width="242" height="88" rx="6" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5" />
+        <text x="961" y="70" class="addr" fill="#0f766e">QW80 (SB 1232 AQ · X19)</text>
+        <text x="961" y="92" class="note" text-anchor="middle">0.50 MIN → 27648 → 10V (50Hz)</text>
+        <text x="961" y="111" class="note" text-anchor="middle">3.00 MIN → 13824 →  5V (25Hz)</text>
+        <text x="961" y="128" class="note" text-anchor="middle">5.00 MIN →  2765 →  1V (5Hz)</text>
+      </g>
+
+      <!-- ===================== NW 05 ===================== -->
+      <g transform="translate(0, 636)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 05</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">عدّاد الإنتاج الصاعد CTU (حساس I0.2) وحساب الفرق عن التارجت SUB</text>
+        <line x1="42" y1="36" x2="42" y2="162" class="rail" />
+
+        <!-- Upper independent branch: I0.2 -> CTU -->
+        <line x1="42" y1="72" x2="122" y2="72" class="wire" />
+        <line x1="122" y1="58" x2="122" y2="86" class="ct" />
+        <line x1="140" y1="58" x2="140" y2="86" class="ct" />
+        <text x="131" y="51" class="addr">I0.2</text>
+        <text x="131" y="102" class="sym">CNT_LIMIT_SW</text>
+        <line x1="140" y1="72" x2="230" y2="72" class="wire" />
+
+        <rect x="230" y="42" width="290" height="106" class="blk" />
+        <rect x="230" y="42" width="290" height="24" class="blk-hdr" />
+        <text x="375" y="59" class="blk-title">CTU · C1 (IEC_COUNTER)</text>
+        <text x="240" y="83" class="blk-pin">CU:</text> <text x="280" y="83" class="blk-val">I0.2 (Rising Edge)</text>
+        <text x="240" y="104" class="blk-pin">R:</text>  <text x="280" y="104" class="blk-val">M3.0 (Reset_Target)</text>
+        <text x="240" y="125" class="blk-pin">PV:</text> <text x="280" y="125" class="blk-val">DB1.Target</text>
+        <text x="510" y="83" class="blk-pin" text-anchor="end">Q → M10.4</text>
+        <text x="510" y="125" class="blk-val" text-anchor="end">CV → DB1.Actual</text>
+
+        <!-- Independent SUB block beside on parallel branch from rail -->
+        <line x1="42" y1="154" x2="610" y2="154" class="wire" />
+        <line x1="610" y1="154" x2="610" y2="72" class="wire" />
+        <line x1="610" y1="72" x2="645" y2="72" class="wire" />
+
+        <rect x="645" y="42" width="315" height="106" class="blk" />
+        <rect x="645" y="42" width="315" height="24" class="blk-hdr" />
+        <text x="802" y="59" class="blk-title">SUB (Int · Continuous)</text>
+        <text x="655" y="88" class="blk-pin">IN1:</text> <text x="705" y="88" class="blk-val">DB1.Actual</text>
+        <text x="655" y="114" class="blk-pin">IN2:</text> <text x="705" y="114" class="blk-val">DB1.Target</text>
+        <text x="950" y="101" class="blk-val" text-anchor="end">OUT → DB1.Difference</text>
+      </g>
+
+      <!-- ===================== NW 06 ===================== -->
+      <g transform="translate(0, 812)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 06</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">لمبة البرج الحمراء 5H3 (طوارئ الشمال I0.5 أو اليمين I1.0 + فلاش 1Hz)</text>
+        <line x1="42" y1="36" x2="42" y2="146" class="rail" />
+
+        <!-- Parallel Row 0: I0.5 -->
+        <line x1="42" y1="70" x2="132" y2="70" class="wire" />
+        <line x1="132" y1="56" x2="132" y2="84" class="ct" />
+        <line x1="150" y1="56" x2="150" y2="84" class="ct" />
+        <line x1="150" y1="70" x2="245" y2="70" class="wire" />
+        <text x="141" y="49" class="addr">I0.5</text>
+        <text x="141" y="98" class="sym">ES_LEFT</text>
+
+        <!-- Parallel Row 1: I1.0 -->
+        <line x1="42" y1="128" x2="132" y2="128" class="wire" />
+        <line x1="132" y1="114" x2="132" y2="142" class="ct" />
+        <line x1="150" y1="114" x2="150" y2="142" class="ct" />
+        <line x1="150" y1="128" x2="245" y2="128" class="wire" />
+        <text x="141" y="109" class="addr">I1.0</text>
+        <text x="141" y="156" class="sym">ES_RIGHT</text>
+
+        <!-- Vertical OR Merge -->
+        <line x1="245" y1="70" x2="245" y2="128" class="wire" />
+
+        <!-- Series NO M0.5 -->
+        <line x1="245" y1="70" x2="360" y2="70" class="wire" />
+        <line x1="360" y1="56" x2="360" y2="84" class="ct" />
+        <line x1="378" y1="56" x2="378" y2="84" class="ct" />
+        <text x="369" y="49" class="addr">M0.5</text>
+        <text x="369" y="98" class="sym">Clock_1Hz</text>
+
+        <line x1="378" y1="70" x2="948" y2="70" class="wire" />
+        <line x1="988" y1="70" x2="1078" y2="70" class="wire" />
+        <path d="M 954 55 Q 944 70 954 85" class="ct" />
+        <path d="M 982 55 Q 992 70 982 85" class="ct" />
+        <text x="968" y="48" class="addr">Q0.2</text>
+        <text x="968" y="98" class="sym">LAMP_RED (5H3)</text>
+      </g>
+
+      <!-- ===================== NW 07 ===================== -->
+      <g transform="translate(0, 980)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 07</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">لمبة البرج الخضراء 5H4.1 (ثابتة عند تشغيل Q0.1 بدون HELP)</text>
+        <line x1="42" y1="36" x2="42" y2="106" class="rail" />
+
+        <line x1="42" y1="72" x2="132" y2="72" class="wire" />
+        <!-- NO Q0.1 -->
+        <line x1="132" y1="58" x2="132" y2="86" class="ct" />
+        <line x1="150" y1="58" x2="150" y2="86" class="ct" />
+        <text x="141" y="51" class="addr">Q0.1</text>
+        <text x="141" y="102" class="sym">R2_V20_RUN</text>
+
+        <line x1="150" y1="72" x2="290" y2="72" class="wire" />
+        <!-- NC I0.3 -->
+        <line x1="290" y1="58" x2="290" y2="86" class="ct" />
+        <line x1="308" y1="58" x2="308" y2="86" class="ct" />
+        <line x1="292" y1="84" x2="306" y2="60" class="ct" />
+        <text x="299" y="51" class="addr">I0.3</text>
+        <text x="299" y="102" class="sym">HELP_LEFT</text>
+
+        <line x1="308" y1="72" x2="448" y2="72" class="wire" />
+        <!-- NC I0.6 -->
+        <line x1="448" y1="58" x2="448" y2="86" class="ct" />
+        <line x1="466" y1="58" x2="466" y2="86" class="ct" />
+        <line x1="450" y1="84" x2="464" y2="60" class="ct" />
+        <text x="457" y="51" class="addr">I0.6</text>
+        <text x="457" y="102" class="sym">HELP_RIGHT</text>
+
+        <line x1="466" y1="72" x2="948" y2="72" class="wire" />
+        <line x1="988" y1="72" x2="1078" y2="72" class="wire" />
+        <path d="M 954 57 Q 944 72 954 87" class="ct" />
+        <path d="M 982 57 Q 992 72 982 87" class="ct" />
+        <text x="968" y="50" class="addr">Q0.3</text>
+        <text x="968" y="102" class="sym">LAMP_GRN (5H4.1)</text>
+      </g>
+
+      <!-- ===================== NW 08 ===================== -->
+      <g transform="translate(0, 1100)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 08</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">لمبة البرج الصفراء 5H4.2 (تحذير فلاش 1Hz عند HELP/STOP أو استعداد ثابت بدون FC1)</text>
+        <line x1="42" y1="36" x2="42" y2="274" class="rail" />
+
+        <!-- 4 Parallel Warning Contacts: I0.3, I0.6, I0.4, I0.7 -->
+        <!-- Row 0: I0.3 -->
+        <line x1="42" y1="64" x2="132" y2="64" class="wire" />
+        <line x1="132" y1="52" x2="132" y2="76" class="ct" />
+        <line x1="150" y1="52" x2="150" y2="76" class="ct" />
+        <line x1="150" y1="64" x2="235" y2="64" class="wire" />
+        <text x="141" y="48" class="addr">I0.3</text>
+
+        <!-- Row 1: I0.6 -->
+        <line x1="42" y1="108" x2="132" y2="108" class="wire" />
+        <line x1="132" y1="96" x2="132" y2="120" class="ct" />
+        <line x1="150" y1="96" x2="150" y2="120" class="ct" />
+        <line x1="150" y1="108" x2="235" y2="108" class="wire" />
+        <text x="141" y="92" class="addr">I0.6</text>
+
+        <!-- Row 2: I0.4 -->
+        <line x1="42" y1="152" x2="132" y2="152" class="wire" />
+        <line x1="132" y1="140" x2="132" y2="164" class="ct" />
+        <line x1="150" y1="140" x2="150" y2="164" class="ct" />
+        <line x1="150" y1="152" x2="235" y2="152" class="wire" />
+        <text x="141" y="136" class="addr">I0.4</text>
+
+        <!-- Row 3: I0.7 -->
+        <line x1="42" y1="196" x2="132" y2="196" class="wire" />
+        <line x1="132" y1="184" x2="132" y2="208" class="ct" />
+        <line x1="150" y1="184" x2="150" y2="208" class="ct" />
+        <line x1="150" y1="196" x2="235" y2="196" class="wire" />
+        <text x="141" y="180" class="addr">I0.7</text>
+
+        <!-- Vertical OR merge of the 4 warning inputs -->
+        <line x1="235" y1="64" x2="235" y2="196" class="wire" />
+
+        <!-- Series NO M0.5 -->
+        <line x1="235" y1="64" x2="360" y2="64" class="wire" />
+        <line x1="360" y1="50" x2="360" y2="78" class="ct" />
+        <line x1="378" y1="50" x2="378" y2="78" class="ct" />
+        <text x="369" y="45" class="addr">M0.5</text>
+        <text x="369" y="94" class="sym">Clock_1Hz</text>
+
+        <!-- Bottom Standby Parallel Branch (Row 4): NC Q0.3 + NC I0.5 + NC I1.0 -->
+        <line x1="42" y1="254" x2="132" y2="254" class="wire" />
+        <line x1="132" y1="240" x2="132" y2="268" class="ct" />
+        <line x1="150" y1="240" x2="150" y2="268" class="ct" />
+        <line x1="134" y1="266" x2="148" y2="242" class="ct" />
+        <text x="141" y="234" class="addr">Q0.3</text>
+
+        <line x1="150" y1="254" x2="290" y2="254" class="wire" />
+        <line x1="290" y1="240" x2="290" y2="268" class="ct" />
+        <line x1="308" y1="240" x2="308" y2="268" class="ct" />
+        <line x1="292" y1="266" x2="306" y2="242" class="ct" />
+        <text x="299" y="234" class="addr">I0.5</text>
+
+        <line x1="308" y1="254" x2="448" y2="254" class="wire" />
+        <line x1="448" y1="240" x2="448" y2="268" class="ct" />
+        <line x1="466" y1="240" x2="466" y2="268" class="ct" />
+        <line x1="450" y1="266" x2="464" y2="242" class="ct" />
+        <text x="457" y="234" class="addr">I1.0</text>
+        <text x="615" y="246" class="sym">STANDBY (ثابت بدون طوارئ)</text>
+
+        <!-- Merge Standby branch up to Main branch before Q0.4 -->
+        <line x1="466" y1="254" x2="770" y2="254" class="wire" />
+        <line x1="770" y1="64" x2="770" y2="254" class="wire" />
+
+        <line x1="378" y1="64" x2="948" y2="64" class="wire" />
+        <line x1="988" y1="64" x2="1078" y2="64" class="wire" />
+        <path d="M 954 49 Q 944 64 954 79" class="ct" />
+        <path d="M 982 49 Q 992 64 982 79" class="ct" />
+        <text x="968" y="44" class="addr">Q0.4</text>
+        <text x="968" y="94" class="sym">LAMP_YEL (5H4.2)</text>
+      </g>
+
+      <!-- ===================== NW 09 ===================== -->
+      <g transform="translate(0, 1390)">
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 09</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">ريليهات لمبات الجانبين (يمين R3 على Q0.5 · شمال R4 على Q0.6 · توازي 3 مداخل لكل جنب)</text>
+        <line x1="42" y1="36" x2="42" y2="292" class="rail" />
+
+        <!-- UPPER GROUP: RIGHT (I0.6 | I0.7 | I1.0) -> M0.5 -> Q0.5 -->
+        <line x1="42" y1="62" x2="132" y2="62" class="wire" />
+        <line x1="132" y1="50" x2="132" y2="74" class="ct" />
+        <line x1="150" y1="50" x2="150" y2="74" class="ct" />
+        <line x1="150" y1="62" x2="235" y2="62" class="wire" />
+        <text x="141" y="47" class="addr">I0.6</text>
+
+        <line x1="42" y1="102" x2="132" y2="102" class="wire" />
+        <line x1="132" y1="90" x2="132" y2="114" class="ct" />
+        <line x1="150" y1="90" x2="150" y2="114" class="ct" />
+        <line x1="150" y1="102" x2="235" y2="102" class="wire" />
+        <text x="141" y="87" class="addr">I0.7</text>
+
+        <line x1="42" y1="142" x2="132" y2="142" class="wire" />
+        <line x1="132" y1="130" x2="132" y2="154" class="ct" />
+        <line x1="150" y1="130" x2="150" y2="154" class="ct" />
+        <line x1="150" y1="142" x2="235" y2="142" class="wire" />
+        <text x="141" y="127" class="addr">I1.0</text>
+
+        <line x1="235" y1="62" x2="235" y2="142" class="wire" />
+        <line x1="235" y1="62" x2="360" y2="62" class="wire" />
+        <line x1="360" y1="48" x2="360" y2="76" class="ct" />
+        <line x1="378" y1="48" x2="378" y2="76" class="ct" />
+        <text x="369" y="44" class="addr">M0.5</text>
+        <text x="369" y="92" class="sym">Clock_1Hz</text>
+
+        <line x1="378" y1="62" x2="948" y2="62" class="wire" />
+        <line x1="988" y1="62" x2="1078" y2="62" class="wire" />
+        <path d="M 954 47 Q 944 62 954 77" class="ct" />
+        <path d="M 982 47 Q 992 62 982 77" class="ct" />
+        <text x="968" y="43" class="addr">Q0.5</text>
+        <text x="968" y="92" class="sym">R3_RIGHT (سلك 23)</text>
+
+        <!-- Divider dashed -->
+        <line x1="58" y1="168" x2="1080" y2="168" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="5 5" />
+
+        <!-- LOWER GROUP: LEFT (I0.3 | I0.4 | I0.5) -> M0.5 -> Q0.6 -->
+        <line x1="42" y1="198" x2="132" y2="198" class="wire" />
+        <line x1="132" y1="186" x2="132" y2="210" class="ct" />
+        <line x1="150" y1="186" x2="150" y2="210" class="ct" />
+        <line x1="150" y1="198" x2="235" y2="198" class="wire" />
+        <text x="141" y="183" class="addr">I0.3</text>
+
+        <line x1="42" y1="238" x2="132" y2="238" class="wire" />
+        <line x1="132" y1="226" x2="132" y2="250" class="ct" />
+        <line x1="150" y1="226" x2="150" y2="250" class="ct" />
+        <line x1="150" y1="238" x2="235" y2="238" class="wire" />
+        <text x="141" y="223" class="addr">I0.4</text>
+
+        <line x1="42" y1="278" x2="132" y2="278" class="wire" />
+        <line x1="132" y1="266" x2="132" y2="290" class="ct" />
+        <line x1="150" y1="266" x2="150" y2="290" class="ct" />
+        <line x1="150" y1="278" x2="235" y2="278" class="wire" />
+        <text x="141" y="263" class="addr">I0.5</text>
+
+        <line x1="235" y1="198" x2="235" y2="278" class="wire" />
+        <line x1="235" y1="198" x2="360" y2="198" class="wire" />
+        <line x1="360" y1="184" x2="360" y2="212" class="ct" />
+        <line x1="378" y1="184" x2="378" y2="212" class="ct" />
+        <text x="369" y="180" class="addr">M0.5</text>
+        <text x="369" y="228" class="sym">Clock_1Hz</text>
+
+        <line x1="378" y1="198" x2="948" y2="198" class="wire" />
+        <line x1="988" y1="198" x2="1078" y2="198" class="wire" />
+        <path d="M 954 183 Q 944 198 954 213" class="ct" />
+        <path d="M 982 183 Q 992 198 982 213" class="ct" />
+        <text x="968" y="179" class="addr">Q0.6</text>
+        <text x="968" y="228" class="sym">R4_LEFT (سلك 24)</text>
+      </g>
+
+      <!-- ===================== NW 10 ===================== -->
+      <g transform="translate(0, 1694)">
+        <!-- Expanded height check: let's keep NW 10 compact within 1790? Wait, increase viewBox to 1960 -->
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    // Adjust viewBox & inject NW 10 cleanly with ample bottom margin
+    (function () {
+      const svg = document.getElementById('ladderSvg');
+      svg.setAttribute('viewBox', '0 0 1120 1970');
+      svg.setAttribute('height', '1970');
+      svg.querySelector('rect').setAttribute('height', '1970');
+      const nw10 = svg.lastElementChild;
+      nw10.innerHTML = `
+        <rect x="18" y="0" width="1084" height="30" fill="#eef3f8" stroke="#cbd5e1" stroke-width="1" />
+        <text x="30" y="20" class="nw-num">NW 10</text>
+        <text x="1088" y="20" class="nw-ar" text-anchor="end">جرس البدء/التوقف 3 ثواني (Q0.7) + نقل مداخل كارت الستيشنات الـ 16 (SM 1221)</text>
+        <line x1="42" y1="36" x2="42" y2="245" class="rail" />
+
+        <!-- Upper group: P_TRIG Q0.1 || N_TRIG Q0.1 -> TP 3s -> Q0.7 -->
+        <line x1="42" y1="70" x2="128" y2="70" class="wire" />
+        <line x1="128" y1="56" x2="128" y2="84" class="ct" />
+        <line x1="158" y1="56" x2="158" y2="84" class="ct" />
+        <text x="143" y="75" class="addr">P</text>
+        <text x="143" y="49" class="addr">Q0.1</text>
+        <line x1="158" y1="70" x2="245" y2="70" class="wire" />
+
+        <line x1="42" y1="126" x2="128" y2="126" class="wire" />
+        <line x1="128" y1="112" x2="128" y2="140" class="ct" />
+        <line x1="158" y1="112" x2="158" y2="140" class="ct" />
+        <text x="143" y="131" class="addr">N</text>
+        <text x="143" y="106" class="addr">Q0.1</text>
+        <line x1="158" y1="126" x2="245" y2="126" class="wire" />
+
+        <line x1="245" y1="70" x2="245" y2="126" class="wire" />
+        <line x1="245" y1="70" x2="360" y2="70" class="wire" />
+
+        <rect x="360" y="44" width="230" height="88" class="blk" />
+        <rect x="360" y="44" width="230" height="24" class="blk-hdr" />
+        <text x="475" y="61" class="blk-title">TP · T2 (PULSE_TIMER)</text>
+        <text x="370" y="85" class="blk-pin">IN</text>
+        <text x="370" y="108" class="blk-pin">PT:</text>
+        <text x="404" y="108" class="blk-val">T#3.0s</text>
+        <text x="578" y="85" class="blk-pin" text-anchor="end">Q</text>
+        <text x="578" y="108" class="blk-pin" text-anchor="end">ET</text>
+
+        <line x1="590" y1="70" x2="948" y2="70" class="wire" />
+        <line x1="988" y1="70" x2="1078" y2="70" class="wire" />
+        <path d="M 954 55 Q 944 70 954 85" class="ct" />
+        <path d="M 982 55 Q 992 70 982 85" class="ct" />
+        <text x="968" y="48" class="addr">Q0.7</text>
+        <text x="968" y="99" class="sym">BELL_5H7 (طرف 21)</text>
+
+        <!-- Lower branch: MOVE IB2 + MOVE IB3 -->
+        <line x1="42" y1="202" x2="140" y2="202" class="wire" />
+        <rect x="140" y="166" width="280" height="74" class="blk" />
+        <rect x="140" y="166" width="280" height="24" class="blk-hdr" />
+        <text x="280" y="183" class="blk-title">MOVE (ST 1–8 · Left)</text>
+        <text x="150" y="212" class="blk-pin">IN:</text><text x="184" y="212" class="blk-val">IB2 (I2.0..I2.7)</text>
+        <text x="410" y="212" class="blk-val" text-anchor="end">→ DB2.ST1_8</text>
+
+        <line x1="420" y1="202" x2="495" y2="202" class="wire" />
+        <rect x="495" y="166" width="285" height="74" class="blk" />
+        <rect x="495" y="166" width="285" height="24" class="blk-hdr" />
+        <text x="637" y="183" class="blk-title">MOVE (ST 9–16 · Right)</text>
+        <text x="505" y="212" class="blk-pin">IN:</text><text x="539" y="212" class="blk-val">IB3 (I3.0..I3.7)</text>
+        <text x="770" y="212" class="blk-val" text-anchor="end">→ DB2.ST9_16</text>
+
+        <text x="802" y="206" class="note">PC Andon / SCADA via SW-1</text>
+      `;
+
+      document.getElementById('btnPrint').addEventListener('click', () => window.print());
+      document.getElementById('btnPng').addEventListener('click', () => {
+        const xml = new XMLSerializer().serializeToString(svg);
+        const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const scale = 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = 1120 * scale;
+          canvas.height = 1970 * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement('a');
+          a.download = 'koosha-s7-1200-ladder-10nw.png';
+          a.href = canvas.toDataURL('image/png');
+          a.click();
+        };
+        img.src = url;
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -129,6 +129,7 @@ export interface DerivedState {
   f2: boolean;
   psu: boolean;
   v: boolean;
+  plcPow: boolean;
   plcRun: boolean;
   plcFault: boolean;
   esl: boolean;
@@ -147,6 +148,7 @@ export interface DerivedState {
   r2: boolean;
   r3: boolean;
   r4: boolean;
+  rCoils: { r1: boolean; r2: boolean; r3: boolean; r4: boolean };
   swPow: boolean;
   adpPow: boolean;
   pcPow: boolean;
@@ -164,6 +166,7 @@ export interface DerivedState {
   bell: boolean;
   hm: boolean;
   ins: boolean[];
+  smIns: boolean[];
   qs: boolean[];
   aqVolts: number;
   aqRaw: number;

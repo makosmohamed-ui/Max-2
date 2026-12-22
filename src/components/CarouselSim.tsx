@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Eye,
@@ -29,6 +29,7 @@ import {
   ivStep,
   limHit,
   meta,
+  speedFromTaskTime,
   stPlcSig,
   wireCutSummary,
 } from '../engine/carouselLogic';
@@ -46,7 +47,9 @@ import { PowerSupplyReferenceModal } from './PowerSupplyReferenceModal';
 import { PullCordReferenceModal } from './PullCordReferenceModal';
 import { RelayLiveCard } from './RelayLiveCard';
 import { RelayReferenceModal } from './RelayReferenceModal';
-import { S71200Modal } from './S71200Modal';
+const S71200Modal = lazy(() =>
+  import('./S71200Modal').then((m) => ({ default: m.S71200Modal })),
+);
 
 interface CarouselSimProps {
   initialView: SimViewId;
@@ -58,6 +61,13 @@ interface CamBox {
   y: number;
   w: number;
   h: number;
+}
+
+interface FlowBucket {
+  path: Path2D;
+  kind: 'halo' | 'flow' | 'trace';
+  color: string;
+  width: number;
 }
 
 interface StageMetrics {
@@ -249,10 +259,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   const panWrapRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const overlaySvgRef = useRef<SVGSVGElement | null>(null);
-  const flowLayerRef = useRef<SVGGElement | null>(null);
+  const flowCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const flowBucketsRef = useRef<FlowBucket[]>([]);
+  const flowClockRef = useRef<{ elapsedMs: number; lastNow: number; rafId: number | null }>({
+    elapsedMs: 0,
+    lastNow: 0,
+    rafId: null,
+  });
+  const drawFlowFrameRef = useRef<(advance?: boolean) => void>(() => {});
+  const syncFlowLoopRef = useRef<() => void>(() => {});
   const activeDownElRef = useRef<Element | null>(null);
   const activeDownKeyRef = useRef<string | null>(null);
-  const flowElsRef = useRef<Array<{ el: SVGPathElement; div: number; mod: number }>>([]);
   const [stageMetrics, setStageMetrics] = useState<StageMetrics>({
     sw: 0,
     sh: 0,
@@ -360,6 +377,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     if (wrap) {
       wrap.style.transform = 'translate3d(0px, 0px, 0)';
     }
+    drawFlowFrameRef.current(false);
   }, []);
 
   const beginGpuTransform = useCallback(() => {
@@ -390,6 +408,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     const wrap = panWrapRef.current;
     if (!wrap) return;
     wrap.style.transform = `translate3d(${g.tx}px, ${g.ty}px, 0) scale(${g.scale})`;
+    drawFlowFrameRef.current(false);
   }, []);
 
   const rebaseGpuTransform = useCallback((syncState: boolean) => {
@@ -421,6 +440,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     g.scale = 1;
     g.lastRebaseAt = performance.now();
     camRef.current = nextCam;
+    drawFlowFrameRef.current(false);
     if (syncState) {
       setCam(nextCam);
     }
@@ -517,32 +537,32 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       if (cur.paused) return;
 
       // Fast pre-check: reuse cached derivedRef and skip React setSim dispatch when quiescent
-      const anyHelp = cur.sts.some((_, i) => stPlcSig(cur, i).help);
       const dCur = derivedRef.current;
+      const anyHelp = dCur.plcRun && (dCur.ins[3] || dCur.ins[6]);
+      const anyBlink =
+        dCur.plcRun &&
+        (dCur.ins[3] || dCur.ins[4] || dCur.ins[5] || dCur.ins[6] || dCur.ins[7] || dCur.ins[8]);
       const anyStt =
-        dCur.v &&
         dCur.plcRun &&
         dCur.pcLink &&
         dCur.plcLink &&
-        cur.sts.some((_, i) => {
-          const sg = stPlcSig(cur, i);
-          return sg.es || sg.stop || (sg.help && (cur.hlp || 0) >= 5000);
-        });
+        !dCur.q1 &&
+        dCur.smIns.some(Boolean);
       const kNext = !dCur.chainOk ? false : cur.k;
-      const reqNext = !kNext || cur.hot ? false : cur.req;
-      const ivProbe = { ...cur, k: kNext, req: reqNext, iv: { ...cur.iv, P: cur.iv.P } };
-      const dProbe = kNext === cur.k && reqNext === cur.req ? dCur : derive(ivProbe);
+      const ivProbe = { ...cur, k: kNext, iv: { ...cur.iv, P: cur.iv.P } };
+      const dProbe = kNext === cur.k ? dCur : derive(ivProbe);
       ivStep(ivProbe, clockStep, dProbe);
 
+      const q1Tracked = dProbe.plcRun ? dProbe.q1 : false;
       const isQuiescent =
         cur.start <= 0 &&
         cur.bell <= 0 &&
         !anyHelp &&
+        !anyBlink &&
         (cur.hlp || 0) === 0 &&
         !anyStt &&
         kNext === cur.k &&
-        reqNext === cur.req &&
-        cur.pr === dProbe.run &&
+        cur.pr === q1Tracked &&
         ivProbe.iv.hz === cur.iv.hz &&
         ivProbe.iv.bop === cur.iv.bop &&
         !(ivProbe.iv.hz > 0.3 && (cur.view === 'line' || dProbe.move));
@@ -561,28 +581,31 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         next.t += dt;
         if (next.start > 0) next.start -= dt;
         if (next.bell > 0) next.bell -= dt;
-        next.hlp = next.sts.some((_, i) => stPlcSig(next, i).help) ? (next.hlp || 0) + dt : 0;
 
+        // Evaluate current PLC inputs first so T1_HELP (Network 2) runs strictly from %I0.3 / %I0.6 while PLC is in RUN
         const dPre = derive(next);
-        if (dPre.v && dPre.plcRun && dPre.pcLink && dPre.plcLink && dt > 0) {
-          next.sts.forEach((_, i) => {
-            const sg = stPlcSig(next, i);
-            if (sg.es || sg.stop || (sg.help && next.hlp >= 5000)) {
-              next.stt[i] += dt / 1000;
-            }
+        const prevHlp = next.hlp || 0;
+        next.hlp = dPre.plcRun && (dPre.ins[3] || dPre.ins[6]) ? prevHlp + dt : 0;
+
+        // Network 10 (%IB2 / %IB3 -> DB2): PC downtime only increments for stations seen on SM 1221 while line is stopped
+        if (dPre.plcRun && dPre.pcLink && dPre.plcLink && !dPre.q1 && dt > 0) {
+          dPre.smIns.forEach((on, i) => {
+            if (on) next.stt[i] += dt / 1000;
           });
         }
         const prevK = next.k;
-        const prevReq = next.req;
         if (!dPre.chainOk) next.k = false;
-        if (!next.k || next.hot) next.req = false;
 
-        // Avoid redundant second derive() when safety/request flags didn't change
-        const d = next.k === prevK && next.req === prevReq ? dPre : derive(next);
-        if (next.pr !== undefined && next.pr !== d.run) {
+        // Re-derive if K1 dropped or T1_HELP just crossed 5000ms threshold
+        const hlpCrossed = (prevHlp < 5000 && next.hlp >= 5000) || (prevHlp >= 5000 && next.hlp < 5000);
+        const d = next.k === prevK && !hlpCrossed ? dPre : derive(next);
+
+        // Network 10: TP T2_BELL (3s) triggers on rising (P) OR falling (N) edge of %Q0.1 while PLC is in RUN
+        const curQ1 = d.plcRun ? d.q1 : false;
+        if (d.plcRun && next.pr !== undefined && next.pr !== curQ1) {
           next.bell = Math.max(next.bell, 3000);
         }
-        next.pr = d.run;
+        next.pr = curQ1;
 
         ivStep(next, dt, d);
         const hzv = next.iv.hz;
@@ -591,9 +614,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           next.mot += (dt * hzv * 2) / 2101.85;
         }
         if (dt && d.move) {
-          const h0 = limHit(next.pos);
+          // Network 5: CTU C1_PROD counts strictly on rising edge of %I0.2 while PLC is in RUN
+          const i02Before = d.ins[2];
           next.pos += (dt * hzv * 2) / 2500000;
-          if (!h0 && limHit(next.pos) && next.f !== 'cnt') next.count += 1;
+          if (d.plcRun && !i02Before && derive(next).ins[2]) next.count += 1;
         }
         return next;
       });
@@ -1020,7 +1044,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 if (next.kp.t === 'tgt') {
                   next.tgt = Math.max(0, Math.round(num));
                 } else {
-                  next.spd = Math.min(100, Math.max(10, Math.round(num / 0.0576)));
+                  next.spd = speedFromTaskTime(num);
                 }
               }
               next.kp = null;
@@ -1221,75 +1245,199 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [structKey]);
 
+  const drawFlowFrame = useCallback((advance = true) => {
+    const canvas = flowCanvasRef.current;
+    const m = stageMetricsRef.current;
+    if (!canvas || m.sw <= 0 || m.sh <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(m.sw * dpr);
+    const targetH = Math.round(m.sh * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = `${m.sw}px`;
+      canvas.style.height = `${m.sh}px`;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const buckets = flowBucketsRef.current;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, targetW, targetH);
+    if (!buckets.length) return;
+
+    const clk = flowClockRef.current;
+    const now = performance.now();
+    if (advance && !simRef.current.paused) {
+      if (clk.lastNow > 0) {
+        clk.elapsedMs += Math.min(80, Math.max(0, now - clk.lastNow));
+      }
+      clk.lastNow = now;
+    } else if (simRef.current.paused) {
+      clk.lastNow = 0;
+    }
+
+    const g = panGpuRef.current;
+    let effScale: number;
+    let effOx: number;
+    let effOy: number;
+    if (g && g.active) {
+      effScale = g.startScale * g.scale;
+      effOx = g.tx - g.startVis.x * effScale;
+      effOy = g.ty - g.startVis.y * effScale;
+    } else {
+      const box = computeOverscanBox(camRef.current, m);
+      effScale = box.scale;
+      effOx = -box.vis.x * effScale;
+      effOy = -box.vis.y * effScale;
+    }
+
+    ctx.setTransform(effScale * dpr, 0, 0, effScale * dpr, effOx * dpr, effOy * dpr);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const flowOffset = -((clk.elapsedMs * 0.036) % 22);
+    const traceOffset = -((clk.elapsedMs * 0.054) % 20);
+
+    for (let i = 0; i < buckets.length; i++) {
+      const b = buckets[i];
+      ctx.strokeStyle = b.color;
+      if (b.kind === 'halo') {
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = b.width;
+      } else if (b.kind === 'trace') {
+        ctx.setLineDash([6.5, 13.5]);
+        ctx.lineDashOffset = traceOffset;
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(2.2, b.width);
+      } else {
+        ctx.setLineDash([4.2, 17.8]);
+        ctx.lineDashOffset = flowOffset;
+        ctx.globalAlpha = 0.96;
+        ctx.lineWidth = Math.max(1.95, b.width);
+      }
+      ctx.stroke(b.path);
+    }
+    ctx.globalAlpha = 1;
+  }, []);
+
+  const syncFlowLoop = useCallback(() => {
+    const clk = flowClockRef.current;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shouldRun =
+      flowBucketsRef.current.length > 0 &&
+      !simRef.current.paused &&
+      !document.hidden &&
+      !reduced;
+
+    if (!shouldRun) {
+      if (clk.rafId !== null) {
+        window.cancelAnimationFrame(clk.rafId);
+        clk.rafId = null;
+      }
+      clk.lastNow = 0;
+      drawFlowFrame(false);
+      return;
+    }
+
+    if (clk.rafId !== null) return;
+    clk.lastNow = performance.now();
+    const tick = () => {
+      if (
+        flowBucketsRef.current.length === 0 ||
+        simRef.current.paused ||
+        document.hidden
+      ) {
+        clk.rafId = null;
+        clk.lastNow = 0;
+        return;
+      }
+      drawFlowFrame(true);
+      clk.rafId = window.requestAnimationFrame(tick);
+    };
+    clk.rafId = window.requestAnimationFrame(tick);
+  }, [drawFlowFrame]);
+
+  drawFlowFrameRef.current = drawFlowFrame;
+  syncFlowLoopRef.current = syncFlowLoop;
+
+  useEffect(() => {
+    const onVis = () => syncFlowLoopRef.current();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      const clk = flowClockRef.current;
+      if (clk.rafId !== null) {
+        window.cancelAnimationFrame(clk.rafId);
+        clk.rafId = null;
+      }
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
     patchSvg(svgEl, svgContent);
 
-    // Move animated wire pulses onto the independent overlay SVG layer so base layer stays frozen in GPU memory
-    const flowLayer = flowLayerRef.current;
-    const nextFlows: Array<{ el: SVGPathElement; div: number; mod: number }> = [];
-    const tNow = simRef.current.t;
-    if (flowLayer) {
-      flowLayer.textContent = '';
-      const baseCtm = svgEl.getCTM();
-      const baseInv = baseCtm ? baseCtm.inverse() : null;
-      const srcFlows = svgEl.querySelectorAll<SVGPathElement>('[data-flow]');
-      for (let i = 0; i < srcFlows.length; i++) {
-        const src = srcFlows[i];
-        const flowAttr = src.getAttribute('data-flow') || '40:13';
-        const isCssFlow = flowAttr === 'css';
-        const clone = src.cloneNode(true) as SVGPathElement;
-        clone.style.display = '';
-        if (!isCssFlow) {
-          const parts = flowAttr.split(':');
-          const div = Number(parts[0]) || 40;
-          const mod = Number(parts[1]) || 13;
-          clone.style.strokeDashoffset = `${-(tNow / div) % mod}`;
-          if (baseInv) {
-            const elCtm = src.getCTM();
-            if (elCtm) {
-              const rel = baseInv.multiply(elCtm);
-              const isIdent =
-                Math.abs(rel.a - 1) < 1e-4 &&
-                Math.abs(rel.b) < 1e-4 &&
-                Math.abs(rel.c) < 1e-4 &&
-                Math.abs(rel.d - 1) < 1e-4 &&
-                Math.abs(rel.e) < 1e-3 &&
-                Math.abs(rel.f) < 1e-3;
-              if (!isIdent) {
-                clone.setAttribute(
-                  'transform',
-                  `matrix(${rel.a.toFixed(4)} ${rel.b.toFixed(4)} ${rel.c.toFixed(4)} ${rel.d.toFixed(4)} ${rel.e.toFixed(3)} ${rel.f.toFixed(3)})`,
-                );
-              }
-            }
-          }
-          nextFlows.push({ el: clone, div, mod });
-        } else if (baseInv) {
-          const elCtm = src.getCTM();
-          if (elCtm) {
-            const rel = baseInv.multiply(elCtm);
-            const isIdent =
-              Math.abs(rel.a - 1) < 1e-4 &&
-              Math.abs(rel.b) < 1e-4 &&
-              Math.abs(rel.c) < 1e-4 &&
-              Math.abs(rel.d - 1) < 1e-4 &&
-              Math.abs(rel.e) < 1e-3 &&
-              Math.abs(rel.f) < 1e-3;
-            if (!isIdent) {
-              clone.setAttribute(
-                'transform',
-                `matrix(${rel.a.toFixed(4)} ${rel.b.toFixed(4)} ${rel.c.toFixed(4)} ${rel.d.toFixed(4)} ${rel.e.toFixed(3)} ${rel.f.toFixed(3)})`,
-              );
-            }
-          }
+    // Batch all energized wire paths into 2-4 GPU-accelerated Path2D buckets (zero animation resets on updates)
+    const srcFlows = svgEl.querySelectorAll<SVGPathElement>('[data-flow]');
+    const bucketMap = new Map<string, FlowBucket>();
+    let baseInv: DOMMatrix | null | undefined;
+
+    for (let i = 0; i < srcFlows.length; i++) {
+      const src = srcFlows[i];
+      const dStr = src.getAttribute('d');
+      if (!dStr) continue;
+
+      const cls = src.getAttribute('class') || '';
+      const kind: FlowBucket['kind'] = cls.includes('w-halo')
+        ? 'halo'
+        : cls.includes('w-flow-trace')
+          ? 'trace'
+          : 'flow';
+      const color = src.getAttribute('stroke') || '#ff3b30';
+      const rawW = parseFloat(src.getAttribute('stroke-width') || '1.9');
+      const width = Number.isFinite(rawW) ? Math.round(rawW * 5) / 5 : 1.9;
+      const key = `${kind}|${color}|${width.toFixed(1)}`;
+
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        bucket = { path: new Path2D(), kind, color, width };
+        bucketMap.set(key, bucket);
+      }
+
+      const subPath = new Path2D(dStr);
+      const parentG = src.parentElement;
+      if (parentG && parentG.closest('[transform]')) {
+        if (baseInv === undefined) {
+          const baseCtm = svgEl.getCTM();
+          baseInv = baseCtm ? baseCtm.inverse() : null;
         }
-        flowLayer.appendChild(clone);
-        src.style.display = 'none';
+        const elCtm = (parentG as unknown as SVGGraphicsElement).getCTM?.();
+        if (baseInv && elCtm) {
+          const rel = baseInv.multiply(elCtm);
+          bucket.path.addPath(subPath, rel);
+        } else {
+          bucket.path.addPath(subPath);
+        }
+      } else {
+        bucket.path.addPath(subPath);
       }
     }
-    flowElsRef.current = nextFlows;
+
+    const order: Record<FlowBucket['kind'], number> = { halo: 0, flow: 1, trace: 2 };
+    flowBucketsRef.current = Array.from(bucketMap.values()).sort(
+      (a, b) => order[a.kind] - order[b.kind],
+    );
+    drawFlowFrame(false);
+    syncFlowLoop();
 
     // Preserve direct-DOM pressed feedback across simulation ticks without triggering React state
     if (activeDownKeyRef.current) {
@@ -1299,18 +1447,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         activeDownElRef.current = target;
       }
     }
-  }, [svgContent]);
+  }, [svgContent, drawFlowFrame, syncFlowLoop]);
 
-  // Lightweight direct DOM update for flowing wire dashes on every clock tick (0 XML parsing, 0 tree diff)
   useLayoutEffect(() => {
-    const flows = flowElsRef.current;
-    if (!flows.length) return;
-    const tNow = sim.t;
-    for (let i = 0; i < flows.length; i++) {
-      const f = flows[i];
-      f.el.style.strokeDashoffset = `${-(tNow / f.div) % f.mod}`;
-    }
-  }, [sim.t]);
+    drawFlowFrame(false);
+    syncFlowLoop();
+  }, [cam, stageMetrics, sim.paused, drawFlowFrame, syncFlowLoop]);
 
   const viewNames: Record<string, string> = {
     panel: 'جوه اللوحة',
@@ -1544,7 +1686,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         >
           <svg
             ref={svgRef}
-            className="sim-svg"
+            className="sim-svg sim-svg-base"
             viewBox={`${activeOverscan.vb.x} ${activeOverscan.vb.y} ${activeOverscan.vb.w} ${activeOverscan.vb.h}`}
             style={
               stageMetrics.sw > 0 && stageMetrics.sh > 0
@@ -1798,18 +1940,15 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                     width: stageMetrics.sw + 2 * stageMetrics.padX,
                     height: stageMetrics.sh + 2 * stageMetrics.padY,
                     pointerEvents: 'none',
-                    willChange: 'transform',
                   }
                 : {
                     position: 'absolute',
                     inset: 0,
                     pointerEvents: 'none',
-                    willChange: 'transform',
                   }
             }
             aria-hidden="true"
           >
-            <g ref={flowLayerRef} />
             {hlBox && (
               <rect
                 className="hl"
@@ -1823,6 +1962,11 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             )}
           </svg>
         </div>
+        <canvas
+          ref={flowCanvasRef}
+          className="pointer-events-none absolute inset-0"
+          aria-hidden="true"
+        />
 
         {wireTrace && !sheetMeta && (
           <div className="absolute bottom-14 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-slate-600/80 bg-[#0f172a]/95 px-3 py-2 text-xs shadow-2xl backdrop-blur">
@@ -2043,82 +2187,86 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         }}
       />
 
-      <S71200Modal
-        mode="panel"
-        open={showPlcBook}
-        onClose={() => setShowPlcBook(false)}
-        powered={derived.v}
-        plcRun={derived.plcRun}
-        plcStop={sim.panel.plcStop}
-        doorsOpen={sim.panel.plcDoorsOpen}
-        mcRemoved={sim.panel.plcMcRemoved}
-        sbRemoved={sim.panel.plcSbRemoved}
-        plcLink={derived.plcLink}
-        ins={derived.ins}
-        qs={derived.qs}
-        aqVolts={derived.aqVolts}
-        aqRaw={derived.aqRaw}
-        forceDi={sim.panel.plcForceDi}
-        forceDq={sim.panel.plcForceDq}
-        forceAqMv={sim.panel.plcForceAqMv}
-        onToggleStop={() =>
-          setSim((prev) => ({
-            ...prev,
-            panel: { ...prev.panel, plcStop: !prev.panel.plcStop },
-          }))
-        }
-        onToggleDoors={() =>
-          setSim((prev) => ({
-            ...prev,
-            panel: { ...prev.panel, plcDoorsOpen: !prev.panel.plcDoorsOpen },
-          }))
-        }
-        onToggleSb={() =>
-          setSim((prev) => ({
-            ...prev,
-            panel: { ...prev.panel, plcSbRemoved: !prev.panel.plcSbRemoved },
-          }))
-        }
-        onToggleMc={() =>
-          setSim((prev) => ({
-            ...prev,
-            panel: { ...prev.panel, plcMcRemoved: !prev.panel.plcMcRemoved },
-          }))
-        }
-        onSetForceDi={(idx, val) =>
-          setSim((prev) => {
-            const nextDi = { ...prev.panel.plcForceDi };
-            if (val === undefined) delete nextDi[idx];
-            else nextDi[idx] = val;
-            return { ...prev, panel: { ...prev.panel, plcForceDi: nextDi } };
-          })
-        }
-        onSetForceDq={(idx, val) =>
-          setSim((prev) => {
-            const nextDq = { ...prev.panel.plcForceDq };
-            if (val === undefined) delete nextDq[idx];
-            else nextDq[idx] = val;
-            return { ...prev, panel: { ...prev.panel, plcForceDq: nextDq } };
-          })
-        }
-        onSetForceAqMv={(mv) =>
-          setSim((prev) => ({
-            ...prev,
-            panel: { ...prev.panel, plcForceAqMv: mv },
-          }))
-        }
-        onClearForces={() =>
-          setSim((prev) => ({
-            ...prev,
-            panel: {
-              ...prev.panel,
-              plcForceDi: {},
-              plcForceDq: {},
-              plcForceAqMv: null,
-            },
-          }))
-        }
-      />
+      {showPlcBook && (
+        <Suspense fallback={null}>
+          <S71200Modal
+            mode="panel"
+            open={showPlcBook}
+            onClose={() => setShowPlcBook(false)}
+            powered={derived.plcPow}
+            plcRun={derived.plcRun}
+            plcStop={sim.panel.plcStop}
+            doorsOpen={sim.panel.plcDoorsOpen}
+            mcRemoved={sim.panel.plcMcRemoved}
+            sbRemoved={sim.panel.plcSbRemoved}
+            plcLink={derived.plcLink}
+            ins={derived.ins}
+            qs={derived.qs}
+            aqVolts={derived.aqVolts}
+            aqRaw={derived.aqRaw}
+            forceDi={sim.panel.plcForceDi}
+            forceDq={sim.panel.plcForceDq}
+            forceAqMv={sim.panel.plcForceAqMv}
+            onToggleStop={() =>
+              setSim((prev) => ({
+                ...prev,
+                panel: { ...prev.panel, plcStop: !prev.panel.plcStop },
+              }))
+            }
+            onToggleDoors={() =>
+              setSim((prev) => ({
+                ...prev,
+                panel: { ...prev.panel, plcDoorsOpen: !prev.panel.plcDoorsOpen },
+              }))
+            }
+            onToggleSb={() =>
+              setSim((prev) => ({
+                ...prev,
+                panel: { ...prev.panel, plcSbRemoved: !prev.panel.plcSbRemoved },
+              }))
+            }
+            onToggleMc={() =>
+              setSim((prev) => ({
+                ...prev,
+                panel: { ...prev.panel, plcMcRemoved: !prev.panel.plcMcRemoved },
+              }))
+            }
+            onSetForceDi={(idx, val) =>
+              setSim((prev) => {
+                const nextDi = { ...prev.panel.plcForceDi };
+                if (val === undefined) delete nextDi[idx];
+                else nextDi[idx] = val;
+                return { ...prev, panel: { ...prev.panel, plcForceDi: nextDi } };
+              })
+            }
+            onSetForceDq={(idx, val) =>
+              setSim((prev) => {
+                const nextDq = { ...prev.panel.plcForceDq };
+                if (val === undefined) delete nextDq[idx];
+                else nextDq[idx] = val;
+                return { ...prev, panel: { ...prev.panel, plcForceDq: nextDq } };
+              })
+            }
+            onSetForceAqMv={(mv) =>
+              setSim((prev) => ({
+                ...prev,
+                panel: { ...prev.panel, plcForceAqMv: mv },
+              }))
+            }
+            onClearForces={() =>
+              setSim((prev) => ({
+                ...prev,
+                panel: {
+                  ...prev.panel,
+                  plcForceDi: {},
+                  plcForceDq: {},
+                  plcForceAqMv: null,
+                },
+              }))
+            }
+          />
+        </Suspense>
+      )}
 
       <InverterReferenceModal
         open={showInvBook}

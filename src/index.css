@@ -98,12 +98,20 @@
   animation: faultPulse 1.4s linear infinite;
 }
 
+.sim-svg-base [data-flow] {
+  display: none;
+}
+
 .sim-svg .w-flow {
-  animation: wireFlow 1.5s linear infinite;
+  animation: wireFlow 1.4s linear infinite;
 }
 
 .sim-svg .w-flow-trace {
   animation: wireFlowTrace 0.9s linear infinite;
+}
+
+.sim-svg .w-halo {
+  opacity: 0.14;
 }
 
 .sim-svg.sim-paused .w-flow,
@@ -147,9 +155,9 @@
 
 .workshop-stage-bg {
   background:
-    linear-gradient(#17233a 1px, transparent 1px) 0 0 / 22px 22px,
-    linear-gradient(90deg, #17233a 1px, transparent 1px) 0 0 / 22px 22px,
-    #0b1222;
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 22px 22px,
+    #0a0f18;
   -webkit-touch-callout: none;
 }
 

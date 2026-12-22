@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -51,7 +51,9 @@ import { FuseReferenceModal } from './FuseReferenceModal';
 import { InverterReferenceModal } from './InverterReferenceModal';
 import { PowerSupplyReferenceModal } from './PowerSupplyReferenceModal';
 import { RelayReferenceModal } from './RelayReferenceModal';
-import { S71200Modal } from './S71200Modal';
+const S71200Modal = lazy(() =>
+  import('./S71200Modal').then((m) => ({ default: m.S71200Modal })),
+);
 
 interface WiringWorkshopProps {
   onBackHome: () => void;
@@ -473,14 +475,14 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-[#0b111e] text-slate-100" dir="rtl">
+    <div className="fixed inset-0 flex flex-col bg-[#0a0f18] text-slate-100" dir="rtl">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-[#101829] px-2.5 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.07] bg-[#0d1320] px-2.5 py-2 sm:gap-2 sm:px-4">
         <button
           type="button"
           onClick={onBackHome}
           aria-label="رجوع"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-[#172236] text-slate-100 hover:border-sky-400"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e59a4b]/40 bg-[#e59a4b]/10 text-[#f0aa60] transition hover:border-[#e59a4b]/70 hover:bg-[#e59a4b]/20"
         >
           <ArrowRight className="h-4 w-4" />
         </button>
@@ -488,20 +490,20 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
         <button
           type="button"
           onClick={toggleRun}
-          className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition sm:text-sm ${
+          className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition active:scale-[0.98] sm:text-sm ${
             simWs.run
-              ? 'border-rose-500 bg-rose-900/70 text-rose-100'
-              : 'border-emerald-500 bg-emerald-900/70 text-emerald-100'
+              ? 'border-rose-500/55 bg-[#281318] text-rose-200 hover:bg-[#33181f]'
+              : 'border-[#4ade80]/35 bg-[#11241c] text-[#86efac] hover:border-[#4ade80]/60 hover:bg-[#163126]'
           }`}
         >
-          {simWs.run ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          {simWs.run ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
           <span>{simWs.run ? 'إيقاف' : 'تشغيل'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setModal('add')}
-          className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-500/60 bg-sky-500/15 px-3 text-xs font-bold text-sky-300 hover:bg-sky-500/25 sm:text-sm"
+          className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#7b8cde]/45 bg-[#7b8cde]/12 px-3 text-xs font-bold text-[#b1bdf6] transition hover:bg-[#7b8cde]/22 sm:text-sm"
         >
           <Plus className="h-4 w-4" />
           <span>جهاز</span>
@@ -512,8 +514,8 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
           onClick={() => setWs((p) => ({ ...p, showProbes: !p.showProbes }))}
           className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition ${
             simWs.showProbes
-              ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-              : 'border-slate-700 bg-[#172236] text-slate-200 hover:border-slate-500'
+              ? 'border-[#e59a4b]/55 bg-[#e59a4b]/15 text-[#f3ba78]'
+              : 'border-white/[0.1] bg-[#121b2a] text-slate-300 hover:border-white/25 hover:text-white'
           }`}
           title="فحص الجهد (أفوميتر)"
         >
@@ -526,7 +528,7 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
           disabled={!ws.hist.length}
           onClick={undo}
           aria-label="تراجع"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-[#172236] text-slate-100 disabled:opacity-40"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-[#121b2a] text-slate-200 transition hover:border-white/25 disabled:opacity-40"
         >
           <Undo2 className="h-4 w-4" />
         </button>
@@ -536,7 +538,7 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
           disabled={!ws.redo.length}
           onClick={redo}
           aria-label="إعادة"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-[#172236] text-slate-100 disabled:opacity-40"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-[#121b2a] text-slate-200 transition hover:border-white/25 disabled:opacity-40"
         >
           <Redo2 className="h-4 w-4" />
         </button>
@@ -548,7 +550,7 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
             setModal('menu');
           }}
           aria-label="المشروع"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-[#172236] text-slate-100 hover:border-sky-400"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-[#121b2a] text-slate-200 transition hover:border-[#e59a4b]/50"
         >
           <Menu className="h-4 w-4" />
         </button>
@@ -785,12 +787,12 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
         {/* Floating Message */}
         <div
-          className={`pointer-events-none absolute top-2 left-4 right-4 rounded-full border px-3 py-1.5 text-center text-xs font-medium backdrop-blur ${
+          className={`pointer-events-none absolute top-2 left-4 right-4 rounded-xl border px-3 py-1.5 text-center text-xs font-medium backdrop-blur-md ${
             simWs.short
-              ? 'border-rose-500 bg-rose-950/90 text-rose-100'
+              ? 'border-rose-500/60 bg-[#251217]/92 text-rose-100'
               : simWs.buzz
-                ? 'border-amber-400 bg-amber-950/90 text-amber-100'
-                : 'border-sky-500/70 bg-slate-900/88 text-slate-100'
+                ? 'border-[#e59a4b]/60 bg-[#22190f]/92 text-[#f5c78a]'
+                : 'border-white/[0.1] bg-[#0a0f18]/88 text-slate-200'
           }`}
           aria-live="polite"
         >
@@ -798,12 +800,12 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
         </div>
 
         {/* Zoom Controls */}
-        <div className="absolute right-3 bottom-3 flex flex-col gap-1.5 rounded-xl border border-slate-700/80 bg-[#0d1424]/90 p-1 backdrop-blur">
+        <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-xl border border-white/[0.1] bg-[#0a0f18]/88 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => wzoom(0.75)}
             aria-label="تكبير"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <ZoomIn className="h-4 w-4" />
           </button>
@@ -811,7 +813,7 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
             type="button"
             onClick={() => wzoom(1.33)}
             aria-label="تصغير"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <ZoomOut className="h-4 w-4" />
           </button>
@@ -819,7 +821,7 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
             type="button"
             onClick={() => wfit()}
             aria-label="الكل"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/[0.08]"
           >
             <Maximize2 className="h-4 w-4" />
           </button>
@@ -827,10 +829,10 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
       </div>
 
       {/* Bottom Context Edit Bar (Device / Wire / Default Color) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-t border-slate-800 bg-[#141e30] px-3 py-2">
+      <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/[0.07] bg-[#0d1320] px-3 py-2">
         {selectedDev ? (
           <>
-            <b className="shrink-0 text-xs text-sky-300">
+            <b className="shrink-0 text-xs text-[#f0aa60]">
               {WORKSHOP_CATALOG[selectedDev.k].n.split(' ·')[0]}
             </b>
             {selectedDev.k === 'p_plc' && (
@@ -1085,26 +1087,26 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
       {/* Device Library Modal */}
       {modal === 'add' && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setModal('none')}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px]" onClick={() => setModal('none')}>
           <div
-            className="max-h-[82vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border-t-2 border-sky-400 bg-[#172236] p-4 shadow-2xl"
+            className="max-h-[82vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border-t border-[#e59a4b]/50 bg-[#0e1522] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="m-0 text-base font-bold text-white">مكتبة الأجهزة</h2>
-              <button type="button" onClick={() => setModal('none')} className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800">
+              <button type="button" onClick={() => setModal('none')} className="rounded-lg p-1.5 text-slate-300 hover:bg-white/[0.08]">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mb-3 grid grid-cols-2 gap-2">
+            <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.06] bg-[#090e17] p-1">
               <button
                 type="button"
                 onClick={() => setLibTab('classic')}
-                className={`min-h-[38px] rounded-xl border text-xs font-bold ${
+                className={`min-h-[36px] rounded-lg border text-xs font-bold transition ${
                   libTab === 'classic'
-                    ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                    : 'border-slate-700 bg-slate-900/60 text-slate-400'
+                    ? 'border-[#e59a4b]/50 bg-[#e59a4b]/15 text-[#f3ba78]'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
                 الأجهزة الأساسية + الإنفرتر
@@ -1112,10 +1114,10 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
               <button
                 type="button"
                 onClick={() => setLibTab('panel')}
-                className={`min-h-[38px] rounded-xl border text-xs font-bold ${
+                className={`min-h-[36px] rounded-lg border text-xs font-bold transition ${
                   libTab === 'panel'
-                    ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                    : 'border-slate-700 bg-slate-900/60 text-slate-400'
+                    ? 'border-[#e59a4b]/50 bg-[#e59a4b]/15 text-[#f3ba78]'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
                 أجهزة لوحة الكاروسيل
@@ -1145,10 +1147,10 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
                     key={key}
                     type="button"
                     onClick={() => addDevice(key)}
-                    className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition hover:border-sky-400 ${
+                    className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition hover:border-[#e59a4b]/60 ${
                       spec.category === 'new'
-                        ? 'border-amber-500/50 bg-amber-950/20'
-                        : 'border-slate-700 bg-[#0d1525]'
+                        ? 'border-[#e59a4b]/45 bg-[#231910]/60'
+                        : 'border-white/[0.08] bg-[#090e17]'
                     }`}
                   >
                     <svg
@@ -1168,14 +1170,14 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
       {/* Project Menu Modal */}
       {modal === 'menu' && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setModal('none')}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px]" onClick={() => setModal('none')}>
           <div
-            className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border-t-2 border-sky-400 bg-[#172236] p-4 shadow-2xl"
+            className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-[#e59a4b]/50 bg-[#0e1522] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="m-0 text-base font-bold text-white">المشروع والأمثلة الجاهزة</h2>
-              <button type="button" onClick={() => setModal('none')} className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800">
+              <button type="button" onClick={() => setModal('none')} className="rounded-lg p-1.5 text-slate-300 hover:bg-white/[0.08]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1321,9 +1323,9 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
       {/* Device Info Modal */}
       {modal === 'info' && infoDev && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setModal('none')}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px]" onClick={() => setModal('none')}>
           <div
-            className="max-h-[75vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border-t-2 border-sky-400 bg-[#172236] p-4 shadow-2xl"
+            className="max-h-[75vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-[#e59a4b]/50 bg-[#0e1522] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -1456,14 +1458,14 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
       {/* Rename Device Modal */}
       {modal === 'rename' && selectedDev && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => setModal('none')}>
-          <div className="w-full max-w-md rounded-t-2xl border-t-2 border-sky-400 bg-[#172236] p-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px]" onClick={() => setModal('none')}>
+          <div className="w-full max-w-md rounded-t-3xl border-t border-[#e59a4b]/50 bg-[#0e1522] p-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="m-0 mb-2 text-base font-bold text-white">اسم الجهاز على الرسمة</h2>
             <input
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
               maxLength={30}
-              className="mb-3 min-h-[42px] w-full rounded-xl border border-slate-600 bg-[#0b111e] px-3 text-sm text-white"
+              className="mb-3 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#090e17] px-3 text-sm text-white focus:border-[#e59a4b]/60 focus:outline-none"
             />
             <button
               type="button"
@@ -1491,15 +1493,15 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
 
       {/* Edit Wire Label Modal */}
       {modal === 'wireLabel' && pickedWire && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => setModal('none')}>
-          <div className="w-full max-w-md rounded-t-2xl border-t-2 border-sky-400 bg-[#172236] p-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px]" onClick={() => setModal('none')}>
+          <div className="w-full max-w-md rounded-t-3xl border-t border-[#e59a4b]/50 bg-[#0e1522] p-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="m-0 mb-2 text-base font-bold text-white">رقم السلك (الترميلة)</h2>
             <input
               value={wireLabelInput}
               onChange={(e) => setWireLabelInput(e.target.value)}
               maxLength={12}
               dir="ltr"
-              className="mb-3 min-h-[42px] w-full rounded-xl border border-slate-600 bg-[#0b111e] px-3 text-sm text-white"
+              className="mb-3 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#090e17] px-3 text-sm text-white focus:border-[#e59a4b]/60 focus:outline-none"
             />
             <button
               type="button"
@@ -1535,30 +1537,32 @@ export const WiringWorkshop: React.FC<WiringWorkshopProps> = ({
         const plcOut = simWs.out[plcDev.i] || {};
         const cfg: WorkshopPlcConfig = plcDev.s.plc || getDefaultWorkshopPlcConfig();
         return (
-          <S71200Modal
-            mode="workshop"
-            open
-            onClose={() => setPlcModalDevId(null)}
-            powered={Boolean(plcOut.on)}
-            simRunning={simWs.run}
-            diBits={plcOut.diBits || {}}
-            dqBits={plcOut.dqBits || {}}
-            aqVolts={plcOut.aqVolts ?? 0}
-            config={cfg}
-            onChangeConfig={(nextCfg) => {
-              setWs((prev) => {
-                const withH = pushHist(prev);
-                const updated = runWorkshopSim({
-                  ...withH,
-                  c: withH.c.map((d) =>
-                    d.i === plcDev.i ? { ...d, s: { ...d.s, plc: nextCfg } } : d,
-                  ),
+          <Suspense fallback={null}>
+            <S71200Modal
+              mode="workshop"
+              open
+              onClose={() => setPlcModalDevId(null)}
+              powered={Boolean(plcOut.on)}
+              simRunning={simWs.run}
+              diBits={plcOut.diBits || {}}
+              dqBits={plcOut.dqBits || {}}
+              aqVolts={plcOut.aqVolts ?? 0}
+              config={cfg}
+              onChangeConfig={(nextCfg) => {
+                setWs((prev) => {
+                  const withH = pushHist(prev);
+                  const updated = runWorkshopSim({
+                    ...withH,
+                    c: withH.c.map((d) =>
+                      d.i === plcDev.i ? { ...d, s: { ...d.s, plc: nextCfg } } : d,
+                    ),
+                  });
+                  autoSave(updated);
+                  return updated;
                 });
-                autoSave(updated);
-                return updated;
-              });
-            }}
-          />
+              }}
+            />
+          </Suspense>
         );
       })()}
     </div>

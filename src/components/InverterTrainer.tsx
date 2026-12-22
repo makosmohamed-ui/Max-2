@@ -239,29 +239,33 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
   }, [pw, f, hand, run, wires, r2, sel, pick]);
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col bg-[#0b111e] text-slate-100" dir="rtl">
-      <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#101829] px-4 py-2.5">
-        <div>
-          <h1 className="m-0 text-base font-extrabold text-white">مدرّب الإنفرتر · SINAMICS V20</h1>
-          <p className="m-0 text-xs text-slate-400">INV-1 · تجربة أطراف التحكم والتشغيل اليدوي/الأوتوماتيك</p>
+    <div className="fixed inset-0 z-30 flex flex-col bg-[#0a0f18] text-slate-100" dir="rtl">
+      <header className="flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#0d1320] px-3 py-2.5 sm:px-4">
+        <div className="min-w-0">
+          <h1 className="m-0 truncate text-sm font-extrabold text-white sm:text-base">
+            مدرّب الإنفرتر · SINAMICS V20
+          </h1>
+          <p className="m-0 mt-0.5 truncate text-[11px] text-slate-400 sm:text-xs">
+            INV-1 · تجربة أطراف التحكم والتشغيل اليدوي/الأوتوماتيك
+          </p>
         </div>
         <button
           type="button"
           onClick={onBack}
-          className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 px-3 text-sm font-semibold text-slate-100 hover:border-sky-400"
+          className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e59a4b]/40 bg-[#e59a4b]/10 px-3 text-xs font-bold text-[#f0aa60] transition hover:border-[#e59a4b]/70 hover:bg-[#e59a4b]/20 sm:text-sm"
         >
           <ArrowRight className="h-4 w-4" />
           <span>{backLabel}</span>
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div className="flex-1 overflow-y-auto px-3 py-3 sm:px-4">
         <div className="mx-auto flex max-w-3xl flex-col gap-3">
           {/* Sticky motor & message bar */}
-          <div className="sticky top-0 z-10 rounded-xl border border-slate-700 bg-[#152035]/95 p-3 shadow-lg backdrop-blur">
+          <div className="sticky top-0 z-10 rounded-2xl border border-white/[0.08] bg-[#0e1522]/95 p-3 shadow-lg backdrop-blur-md">
             <div className="flex items-center gap-2.5">
               <span
-                className={`inline-block text-2xl ${run ? 'animate-spin text-emerald-400' : 'text-slate-500'}`}
+                className={`inline-block text-2xl ${run ? 'animate-spin text-[#4ade80]' : 'text-slate-500'}`}
                 style={{ animationDuration: run ? `${Math.max(0.25, 12 / f)}s` : undefined }}
               >
                 ✳
@@ -270,13 +274,13 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                 {!pw ? 'الكهربا مفصولة' : run ? `الموتور شغال ${f.toFixed(1)} Hz` : 'الموتور واقف'}
               </b>
             </div>
-            <p className="mt-2 mb-0 rounded-lg border border-sky-500/40 bg-[#0d1525] px-3 py-2 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
+            <p className="mt-2 mb-0 rounded-xl border border-white/[0.07] bg-[#090e17] px-3 py-2 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
               {msg}
             </p>
           </div>
 
           {/* Interactive V20 SVG */}
-          <div dir="ltr" className="overflow-hidden rounded-xl border border-slate-700 bg-[#0a0f1c]">
+          <div dir="ltr" className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080c14]">
             <svg
               viewBox={vb.join(' ')}
               className="mx-auto block w-full max-w-xl"
@@ -317,10 +321,10 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                   return next;
                 });
               }}
-              className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border text-sm font-bold ${
+              className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border text-sm font-bold transition active:scale-[0.98] ${
                 pw
-                  ? 'border-rose-500/60 bg-rose-900/50 text-rose-100'
-                  : 'border-emerald-500/60 bg-emerald-800/60 text-emerald-100'
+                  ? 'border-rose-500/50 bg-[#261318] text-rose-200 hover:bg-[#311920]'
+                  : 'border-[#4ade80]/40 bg-[#11241c] text-[#86efac] hover:bg-[#163126]'
               }`}
             >
               <Power className="h-4 w-4" />
@@ -343,10 +347,10 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                   return next;
                 });
               }}
-              className={`min-h-[46px] rounded-xl border text-sm font-bold ${
+              className={`min-h-[46px] rounded-xl border text-sm font-bold transition active:scale-[0.98] ${
                 r2
-                  ? 'border-sky-400 bg-sky-600/30 text-sky-200 ring-2 ring-sky-400/50'
-                  : 'border-slate-600 bg-slate-800 text-slate-200'
+                  ? 'border-[#2bb59e]/60 bg-[#2bb59e]/15 text-[#67dec9]'
+                  : 'border-white/[0.1] bg-[#121b2a] text-slate-200 hover:border-white/25'
               }`}
             >
               {r2 ? 'R2 مقفول (تشغيل)' : 'R2 مفتوح'}
@@ -354,7 +358,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
           </div>
 
           {/* Analog speed 0-10V slider */}
-          <label className="flex items-center gap-3 rounded-xl border border-slate-700 bg-[#152035] px-3 py-2.5 text-sm">
+          <label className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0e1522] px-3 py-2.5 text-sm">
             <span className="shrink-0 font-semibold text-slate-200">سرعة من الـ PLC:</span>
             <input
               type="range"
@@ -364,9 +368,9 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
               value={aq}
               dir="ltr"
               onChange={(e) => setAq(Number(e.target.value))}
-              className="flex-1 accent-sky-400"
+              className="flex-1 accent-[#e59a4b]"
             />
-            <b className="w-14 text-left font-mono-tech text-sky-300" dir="ltr">
+            <b className="w-14 text-left font-mono-tech tabular-nums text-[#f0aa60]" dir="ltr">
               {aq.toFixed(1)} V
             </b>
           </label>
@@ -375,9 +379,9 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
           <button
             type="button"
             onClick={() => setZoom((z) => !z)}
-            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-800 text-sm font-bold text-slate-100 hover:border-sky-400"
+            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#121b2a] text-sm font-bold text-slate-100 transition hover:border-[#e59a4b]/50"
           >
-            {zoom ? <ZoomOut className="h-4 w-4" /> : <ZoomIn className="h-4 w-4" />}
+            {zoom ? <ZoomOut className="h-4 w-4 text-[#e59a4b]" /> : <ZoomIn className="h-4 w-4 text-[#e59a4b]" />}
             <span>{zoom ? 'صورة كاملة' : 'كبّر الأطراف'}</span>
           </button>
 
@@ -390,13 +394,13 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                   key={id}
                   type="button"
                   onClick={() => itap(id)}
-                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 py-1 text-center ${
+                  className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl border px-1 py-1 text-center transition ${
                     active
-                      ? 'border-sky-400 bg-sky-500/20 text-white'
-                      : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-500'
+                      ? 'border-[#e59a4b]/60 bg-[#e59a4b]/15 text-[#f7c88d]'
+                      : 'border-white/[0.08] bg-[#121b2a] text-slate-200 hover:border-white/25'
                   }`}
                 >
-                  <b className="text-xs">{id}</b>
+                  <b className="text-xs tabular-nums">{id}</b>
                   <span className="text-[10px] text-slate-400">{info[0]}</span>
                 </button>
               );
@@ -422,7 +426,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                     (extra.length ? `\n⚠ سلك مش في المانوال: ${extra.join('، ')}` : ''),
                 );
               }}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-500/50 bg-emerald-900/40 px-2 text-xs font-bold text-emerald-200"
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#4ade80]/35 bg-[#11241c] px-2 text-xs font-bold text-[#86efac] transition hover:bg-[#163126]"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>راجع التوصيل</span>
@@ -437,7 +441,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                 setR2(false);
                 setMsg('السلك اتفك. وصّل بنفسك ودوس «راجع التوصيل».');
               }}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-amber-500/50 bg-amber-900/40 px-2 text-xs font-bold text-amber-200"
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-[#e59a4b]/45 bg-[#231910] px-2 text-xs font-bold text-[#f0aa60] transition hover:bg-[#2d2115]"
             >
               <Wrench className="h-4 w-4" />
               <span>فك ووصّل بنفسك</span>
@@ -451,15 +455,15 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                 setSel(null);
                 setMsg('رجّعت توصيل المانوال.');
               }}
-              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-600 bg-slate-800 px-2 text-xs font-bold text-slate-200"
+              className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/[0.1] bg-[#121b2a] px-2 text-xs font-bold text-slate-200 transition hover:border-white/25"
             >
               <RotateCcw className="h-4 w-4" />
               <span>توصيل المانوال</span>
             </button>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#101829] p-3 text-xs leading-relaxed text-slate-400">
-            <h2 className="m-0 mb-1 text-sm font-bold text-sky-400">بيانات الليبل</h2>
+          <div className="rounded-2xl border border-white/[0.07] bg-[#0e1522] p-3.5 text-xs leading-relaxed text-slate-400">
+            <h2 className="m-0 mb-1 text-sm font-bold text-[#f0aa60]">بيانات الليبل</h2>
             <div>SINAMICS V20 · 0.75 kW (1 HP)</div>
             <div>دخل: فاز واحد 200-240V · حوالي 10A · 50/60Hz</div>
             <div>خرج: 3 فاز · 4.2A · 0-550Hz · IP20</div>

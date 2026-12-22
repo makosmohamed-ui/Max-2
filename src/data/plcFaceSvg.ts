@@ -28,9 +28,9 @@ const F = `'Liberation Sans Narrow','Arial Narrow',Arial,sans-serif`;
 const plcLamp = (x: number, y: number, on: boolean, c = '#6dff4a') => {
   if (!on) return '';
   return (
-    `<circle cx="${x}" cy="${y}" r="8.5" fill="${c}" opacity=".32"/>` +
-    `<rect x="${x - 5.2}" y="${y - 3.6}" width="10.4" height="7.2" rx="1.2" fill="${c}"/>` +
-    `<rect x="${x - 3.1}" y="${y - 1.9}" width="6.2" height="2.6" rx="0.7" fill="#ffffff" opacity=".6"/>`
+    `<circle cx="${x}" cy="${y}" r="8.2" fill="${c}" opacity=".30"/>` +
+    `<rect x="${x - 5.3}" y="${y - 4.1}" width="10.6" height="8.2" rx="1.2" fill="${c}"/>` +
+    `<rect x="${x - 3.2}" y="${y - 2.2}" width="6.4" height="2.8" rx="0.7" fill="#ffffff" opacity=".62"/>`
   );
 };
 
@@ -115,7 +115,7 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<rect x="${cx - 4.6}" y="${cy - 3.4}" width="9.2" height="6.8" rx="0.8" fill="#181f25"/>` +
     plcLamp(cx, cy, on, color);
 
-  let leds = ledPocket(1024.5, 256.8, powered, '#6dff4a');
+  let leds = ledPocket(1024.5, 246.1, powered, '#6dff4a');
 
   const ledStartX = 1072;
   const ledStep = 25.5;
@@ -124,11 +124,11 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
   for (let i = 0; i < 8; i++) {
     const lx = ledStartX + i * ledStep;
     const numTxt = String(i);
-    leds += ledPocket(lx, 256.8, Boolean(smDi[i]));
-    ledMarksTop += `<text x="${lx}" y="279" style="font:600 11.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">${numTxt}</text>`;
+    leds += ledPocket(lx, 246.1, Boolean(smDi[i]));
+    ledMarksTop += `<text x="${lx}" y="269" style="font:600 11.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">${numTxt}</text>`;
 
-    leds += ledPocket(lx, 434, Boolean(smDi[8 + i]));
-    ledMarksBot += `<text x="${lx}" y="420" style="font:600 11.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">${numTxt}</text>`;
+    leds += ledPocket(lx, 428.1, Boolean(smDi[8 + i]));
+    ledMarksBot += `<text x="${lx}" y="414" style="font:600 11.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">${numTxt}</text>`;
   }
 
   return (
@@ -212,12 +212,12 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
 
     // ===== MIDDLE RAISED FACEPLATE: Individual LED pockets + Latch + SM 1221 DC + QR =====
     `<rect x="1004" y="227" width="294" height="222" fill="url(#smFace)" filter="url(#smGrain)"/>` +
-    `<text transform="rotate(-90 1026 290)" x="1026" y="290" style="font:600 10.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">DIAG</text>` +
+    `<text transform="rotate(-90 1026 280)" x="1026" y="280" style="font:600 10.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">DIAG</text>` +
     // Subtle hairline bracket under top DI a LEDs (matching real CPU DI a bracket)
-    `<line x1="1062" y1="268" x2="1062" y2="283" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
-    `<line x1="1062" y1="283" x2="1264" y2="283" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
-    `<line x1="1264" y1="268" x2="1264" y2="283" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
-    `<text x="1064" y="296" style="font:600 11px ${F};fill:#e4ebf0;text-anchor:start;direction:ltr">DI a</text>` +
+    `<line x1="1062" y1="258" x2="1062" y2="273" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<line x1="1062" y1="273" x2="1264" y2="273" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<line x1="1264" y1="258" x2="1264" y2="273" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<text x="1064" y="286" style="font:600 11px ${F};fill:#e4ebf0;text-anchor:start;direction:ltr">DI a</text>` +
     ledMarksTop +
     // Molded sliding bus-release latch with subtle bevel shadow
     `<rect x="1044" y="319" width="84" height="34" rx="2.5" fill="#2a333b" stroke="#1b2228" stroke-width="1.1"/>` +
@@ -231,10 +231,10 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     // Laser-etched DataMatrix QR code (no dark box frame, etched into faceplate like CPU)
     qrCells.join('') +
     // Bottom DI b LEDs & hairline bracket
-    `<text x="1064" y="403" style="font:600 11px ${F};fill:#e4ebf0;text-anchor:start;direction:ltr">DI b</text>` +
-    `<line x1="1062" y1="407" x2="1264" y2="407" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
-    `<line x1="1062" y1="407" x2="1062" y2="423" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
-    `<line x1="1264" y1="407" x2="1264" y2="423" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<text x="1064" y="397" style="font:600 11px ${F};fill:#e4ebf0;text-anchor:start;direction:ltr">DI b</text>` +
+    `<line x1="1062" y1="401" x2="1264" y2="401" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<line x1="1062" y1="401" x2="1062" y2="417" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
+    `<line x1="1264" y1="401" x2="1264" y2="417" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
     ledMarksBot +
     leds +
 
@@ -274,46 +274,35 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
   const smDi = opts.smDi || [];
   const withExpansion = Boolean(opts.withExpansion);
   const sbInstalled = opts.sb1232Installed !== false;
-  const aqOn = sbInstalled && Boolean(opts.aqOn);
   const p1Link = Boolean(opts.p1Link);
   const p1RxTx = Boolean(opts.p1RxTx);
   const p2Link = Boolean(opts.p2Link);
   const mcInserted = opts.mcInserted !== false;
 
   let leds = '';
-  // CPU status LEDs (RUN/STOP, ERROR, MAINT)
-  leds += plcLamp(56, 257, powered, run ? '#6dff4a' : '#f59e0b');
-  leds += plcLamp(78, 257, powered && error, '#ff4d4d');
-  leds += plcLamp(100, 257, powered && maint, '#f59e0b');
+  // CPU status LEDs (RUN/STOP, ERROR, MAINT) — snapped to exact dark lens centers on plc1215c.webp
+  leds += plcLamp(52.0, 246.0, powered, run ? '#6dff4a' : '#f59e0b');
+  leds += plcLamp(74.5, 246.0, powered && error, '#ff4d4d');
+  leds += plcLamp(97.0, 246.0, powered && maint, '#f59e0b');
 
   // DI a (.0-.7) & DI b (.0-.5)
-  for (let i = 0; i < 8; i++) leds += plcLamp(629 + 23.3 * i, 257, Boolean(di[i]));
-  for (let i = 0; i < 6; i++) leds += plcLamp(835 + 23.2 * i, 257, Boolean(di[8 + i]));
+  for (let i = 0; i < 8; i++) leds += plcLamp(630.0 + 22.84 * i, 246.1, Boolean(di[i]));
+  for (let i = 0; i < 6; i++) leds += plcLamp(835.9 + 22.84 * i, 246.1, Boolean(di[8 + i]));
 
   // DQ a (.0-.7) & DQ b (.0-.1)
-  for (let i = 0; i < 8; i++) leds += plcLamp(629 + 23.3 * i, 434, Boolean(dq[i]));
-  for (let i = 0; i < 2; i++) leds += plcLamp(835 + 23.2 * i, 434, Boolean(dq[8 + i]));
+  for (let i = 0; i < 8; i++) leds += plcLamp(631.1 + 22.82 * i, 428.2, Boolean(dq[i]));
+  for (let i = 0; i < 2; i++) leds += plcLamp(836.6 + 22.9 * i, 428.1, Boolean(dq[8 + i]));
 
-  // SB 1232 AQ channel indicator dot inside X19 header
-  if (aqOn) {
-    leds +=
-      `<circle cx="442" cy="493" r="6.5" fill="#6dff4a" opacity=".36"/>` +
-      `<circle cx="442" cy="493" r="3.4" fill="#6dff4a"/>`;
-  }
-
-  // PROFINET Port LEDs (X1 P1R & X1 P2R)
+  // PROFINET Port LEDs (X1 P1R & X1 P2R faceplate LINK pockets + RJ45 jack corner LEDs)
   if (p1Link) {
-    leds +=
-      `<circle cx="64" cy="474" r="7" fill="#4ade80" opacity=".32"/>` +
-      `<rect x="59" y="470.5" width="10" height="7" rx="1.2" fill="#4ade80"/>`;
+    leds += plcLamp(62.0, 475.0, true, '#4ade80');
+    leds += `<rect x="78.5" y="613.5" width="11" height="7" rx="1.4" fill="#4ade80" opacity=".88"/>`;
   }
   if (p1RxTx) {
-    leds += `<rect x="61" y="486" width="8" height="4.5" rx="1" fill="#facc15" opacity=".85"/>`;
+    leds += `<rect x="148.5" y="613" width="11" height="6.8" rx="1.4" fill="#facc15" opacity=".9"/>`;
   }
   if (p2Link) {
-    leds +=
-      `<circle cx="185" cy="474" r="7" fill="#4ade80" opacity=".32"/>` +
-      `<rect x="180" y="470.5" width="10" height="7" rx="1.2" fill="#4ade80"/>`;
+    leds += plcLamp(195.0, 475.0, true, '#4ade80');
   }
 
   // X50 SIMATIC Memory Card status inside real slot recess

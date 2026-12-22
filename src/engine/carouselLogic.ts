@@ -1,6 +1,7 @@
 import { plcFaceSvg } from '../data/plcFaceSvg';
 import {
   CUTL,
+  isCuttableWire,
   PKIND,
   PLCD,
   PNM,
@@ -18,6 +19,20 @@ import type {
 } from '../types/sim';
 
 export const ADMIN_PASSWORD = '1234';
+
+/** Inverse Task Time (MIN) <-> Speed (%) mapping: 0.50 MIN = 100% (10V/50Hz), 5.00 MIN = 10% (1V/5Hz) */
+export const TASK_TIME_MIN = 0.5;
+export const TASK_TIME_MAX = 5.0;
+
+export function taskTimeFromSpeed(spd: number): number {
+  const clamped = Math.min(100, Math.max(10, spd));
+  return Number(((110 - clamped) * 0.05).toFixed(2));
+}
+
+export function speedFromTaskTime(taskMin: number): number {
+  const clamped = Math.min(TASK_TIME_MAX, Math.max(TASK_TIME_MIN, taskMin));
+  return Math.min(100, Math.max(10, Math.round(110 - clamped / 0.05)));
+}
 
 export const IVF: InverterParams = {
   P0700: 1,
@@ -200,8 +215,19 @@ export function derive(s: SimState): DerivedState {
   const f2 = s.f2 && !p.f2Open && f !== 'f2';
   const psu = main && !p.psuOff && f !== 'psu';
   const v = psu && f2;
-  const plcFault = p.plcMcRemoved;
-  const plcRun = v && !p.plcStop && !p.plcMcRemoved;
+
+  // PLC 24V power & 0V reference commons (real wire continuity)
+  const plcPlusOk = !isCutBetween(s, 'x1.+24#3', 'plc.L+');
+  const plcMinusOk = !isCutBetween(s, 'x1.024#2', 'plc.M');
+  const plcPow = v && plcPlusOk && plcMinusOk;
+  const plcFault = plcPow && p.plcMcRemoved;
+  const plcRun = plcPow && !p.plcStop && !p.plcMcRemoved;
+  const di1MOk = plcMinusOk && !isCutBetween(s, 'plc.M', 'plc.1M');
+  const sm1MOk = !isCutBetween(s, 'x1.024#2', 'plc.SM_1M');
+  const sm2MOk = sm1MOk && !isCutBetween(s, 'plc.SM_1M', 'plc.SM_2M');
+  const sm3MOk = !isCutBetween(s, 'x1.024#3', 'plc.SM_3M');
+  const sm4MOk = sm3MOk && !isCutBetween(s, 'plc.SM_3M', 'plc.SM_4M');
+
   const L = s.sts.slice(0, 8);
   const Rr = s.sts.slice(8);
   const esl = L.some((x) => x.es);
@@ -209,35 +235,71 @@ export function derive(s: SimState): DerivedState {
   const eslPlc = L.some((_, i) => stPlcSig(s, i).es);
   const esrPlc = Rr.some((_, i) => stPlcSig(s, i + 8).es);
   const lim = s.liml || s.limr || f === 'lim';
-  const chainOk = v && !esr && !esl && !lim && !s.es;
-  const wire10Cut = ct(s, '10');
+
+  // Hardwired 24V safety chain & K1 contactor latch
+  const wire11Cut = isCutBetween(s, 'x1.11', 'door') || isCutBetween(s, 'x1.11', 'rope2');
+  const wire12Cut = isCutBetween(s, 'x1.12', 'rope1') || isCutBetween(s, 'x1.12', 'rope2');
+  const wire13SafetyCut = isCutBetween(s, 'x1.13', 'rope1') || isCutBetween(s, 'x1.13#2', 'esL');
+  const wire14SafetyCut = isCutBetween(s, 'x1.14', 'esL') || isCutBetween(s, 'x1.14#2', 'esR');
+  const esR24Cut = isCutBetween(s, 'x1.+24#2', 'esR');
+  const wire10Cut = isCutBetween(s, 'k1.13', 'door');
   const startWireCut = isCutBetween(s, 'k1.A1', 'door');
+  const k1A2Ok = !isCutBetween(s, 'x1.024#3', 'k1.A2');
   const latchJumperCut = isCutBetween(s, 'k1.14', 'k1.A1') || f === 'k1latch';
-  const kCoil = chainOk && !wire10Cut && !startWireCut && (s.start > 0 || (s.k && !latchJumperCut));
+  const chainOk =
+    v &&
+    !esr &&
+    !esl &&
+    !lim &&
+    !s.es &&
+    !wire11Cut &&
+    !wire12Cut &&
+    !wire13SafetyCut &&
+    !wire14SafetyCut &&
+    !esR24Cut &&
+    !wire10Cut &&
+    k1A2Ok;
+  const kCoil = chainOk && !startWireCut && (s.start > 0 || (s.k && !latchJumperCut));
   const k = kCoil || p.kForce;
   const inv = main && f1 && k && !ct(s, 'L1.1') && !ct(s, 'L1.2');
   const invok = inv && f !== 'inv';
-  const hl = L.some((_, i) => stPlcSig(s, i).help);
+
+  // Field signals arriving at X1 before PLC input wires
+  const stL24Ok = !isCutBetween(s, 'x1.+24#6', 'stL');
+  const hl = stL24Ok && L.some((_, i) => stPlcSig(s, i).help);
   const hr = Rr.some((_, i) => stPlcSig(s, i + 8).help);
-  const sl = L.some((_, i) => stPlcSig(s, i).stop);
+  const sl = stL24Ok && L.some((_, i) => stPlcSig(s, i).stop);
   const sr = Rr.some((_, i) => stPlcSig(s, i + 8).stop);
-  const hs = (hl || hr) && (s.hlp || 0) >= 5000;
   const motorHot = s.hot || f === 'hot';
 
+  const diPath = (plcTerm: string, x1Target?: string) =>
+    !isCutBetween(s, `plc.${plcTerm}`, `x1.${plcTerm}`) &&
+    (!x1Target || !isCutBetween(s, `x1.${plcTerm}`, x1Target));
+
+  // CPU 1215C Digital Inputs %I0.0 .. %I1.0 (require PLC power, 1M common, and intact wiring)
   const rawIns = [
-    v && k,
-    v && motorHot,
-    v && f !== 'cnt' && limHit(s.pos),
-    v && hl,
-    v && sl,
-    v && eslPlc,
-    v && hr,
-    v && sr,
-    v && esrPlc,
+    plcPow && di1MOk && k && !isCutBetween(s, 'x1.+24#2', 'k1.L2') && !isCutBetween(s, 'k1.T2', 'plc.I0.0'),
+    plcPow && di1MOk && motorHot && !isCutBetween(s, 'x1.+24', 'therm') && diPath('I0.1', 'therm'),
+    plcPow && di1MOk && f !== 'cnt' && limHit(s.pos) && !isCutBetween(s, 'x1.+24', 'cnt') && diPath('I0.2', 'cnt'),
+    plcPow && di1MOk && hl && diPath('I0.3', 'stL'),
+    plcPow && di1MOk && sl && diPath('I0.4', 'stL'),
+    plcPow && di1MOk && stL24Ok && eslPlc && diPath('I0.5', 'stL'),
+    plcPow && di1MOk && hr && diPath('I0.6', 'stR'),
+    plcPow && di1MOk && sr && diPath('I0.7', 'stR'),
+    plcPow && di1MOk && esrPlc && diPath('I1.0', 'stR'),
   ];
   const ins = rawIns.map((val, idx) =>
-    v && p.plcForceDi[idx] !== undefined ? Boolean(p.plcForceDi[idx]) : val,
+    plcPow && p.plcForceDi[idx] !== undefined ? Boolean(p.plcForceDi[idx]) : val,
   );
+
+  // SM 1221 Expansion Digital Inputs %I2.0..%I2.7 (ST1-8) and %I3.0..%I3.7 (ST9-16)
+  const smIns = s.sts.map((_, i) => {
+    const term = i < 8 ? `I2.${i}` : `I3.${i - 8}`;
+    const grpOk = i < 4 ? sm1MOk : i < 8 ? sm2MOk : i < 12 ? sm3MOk : sm4MOk;
+    const sideOk = i < 8 ? stL24Ok : true;
+    const target = i < 8 ? 'stL' : 'stR';
+    return Boolean(plcPow && grpOk && sideOk && stPlcSig(s, i).any && diPath(term, target));
+  });
 
   const relayContact = (coil: boolean, rk: 'r1' | 'r2' | 'r3' | 'r4') => {
     if (p.rPulled[rk]) return false;
@@ -247,46 +309,103 @@ export function derive(s: SimState): DerivedState {
   };
 
   const fDq = (idx: number, autoVal: boolean) =>
-    v && p.plcForceDq[idx] !== undefined ? Boolean(p.plcForceDq[idx]) : autoVal;
+    plcPow && p.plcForceDq[idx] !== undefined ? Boolean(p.plcForceDq[idx]) : autoVal;
 
+  // ==================== PLC OB1 LADDER EXECUTION (Exact match to Main [OB1]) ====================
+  const pulse = Math.floor(s.t / 500) % 2 === 0; // %M0.5 (1Hz Clock)
+
+  // Network 1: Always ON -> %Q0.0 (R1 PC Power)
   const q0 = fDq(0, plcRun && cmn(s, '1L'));
-  const r1 = relayContact(q0, 'r1');
-  const q1 = fDq(1, plcRun && cmn(s, '1L') && ins[0] && s.req && !motorHot && !sl && !sr && !hs);
-  const r2 = relayContact(q1 && f !== 'rel', 'r2');
+
+  // Network 2: (%I0.3 OR %I0.6) -> TON T1_HELP (PT = 5s)
+  const helpIn = ins[3] || ins[6];
+  const hs = plcRun && helpIn && (s.hlp || 0) >= 5000;
+
+  // Network 3: %I0.0 & NOT %I0.1 & NOT %I0.4 & NOT %I0.7 & NOT T1_HELP.Q -> %Q0.1 (R2 Inverter Run)
+  const q1 = fDq(1, plcRun && cmn(s, '1L') && ins[0] && !ins[1] && !ins[4] && !ins[7] && !hs);
+
+  // Network 4: LIMIT(0.5..5.0) -> NORM_X -> SCALE_X(27648..2765) -> %QW80 (AQ0 1..10V)
+  const aqVolts =
+    !plcPow || p.plcSbRemoved
+      ? 0
+      : p.plcForceAqMv !== null
+        ? Math.max(0, Math.min(10, p.plcForceAqMv / 1000))
+        : plcRun
+          ? Math.max(0, Math.min(10, +(s.spd / 10).toFixed(2)))
+          : 0;
+  const aqRaw = Math.round((aqVolts / 10) * 27648);
+
+  // Network 6: (%I0.5 OR %I1.0) & %M0.5 -> %Q0.2 (Red Tower Light)
+  const q2 = fDq(2, plcRun && cmn(s, '1L') && (ins[5] || ins[8]) && pulse);
+
+  // Network 7: %Q0.1 & NOT %I0.3 & NOT %I0.6 -> %Q0.3 (Green Tower Light)
+  const q3 = fDq(3, plcRun && cmn(s, '1L') && q1 && !ins[3] && !ins[6]);
+
+  // Network 8: ((%I0.3|%I0.6|%I0.4|%I0.7) & %M0.5) OR (NOT %Q0.3 & NOT %I0.5 & NOT %I1.0 & NOT %I0.3 & NOT %I0.6 & NOT %I0.4 & NOT %I0.7) -> %Q0.4 (Yellow Tower Light)
+  const anyWarnIn = ins[3] || ins[6] || ins[4] || ins[7];
+  const q4 = fDq(
+    4,
+    plcRun && cmn(s, '1L') && ((anyWarnIn && pulse) || (!q3 && !ins[5] && !ins[8] && !anyWarnIn)),
+  );
+
+  // Network 9: (%I0.6|%I0.7|%I1.0) & %M0.5 -> %Q0.5 (R3 Right) | (%I0.3|%I0.4|%I0.5) & %M0.5 -> %Q0.6 (R4 Left)
+  const q5 = fDq(5, plcRun && cmn(s, '2L') && (ins[6] || ins[7] || ins[8]) && pulse);
+  const q6 = fDq(6, plcRun && cmn(s, '2L') && (ins[3] || ins[4] || ins[5]) && pulse);
+
+  // Network 10: (%Q0.1 P-edge OR N-edge) -> TP T2_BELL (3s) -> %Q0.7 (Buzzer)
+  const q7 = fDq(7, plcRun && cmn(s, '2L') && s.bell > 0);
+  // ==============================================================================================
+
+  // Physical Relay Coils R1..R4 (require PLC output wire + 024V A2 daisy-chain continuity)
+  const r1A2Ok = !isCutBetween(s, 'x1.024#4', 'r1.A2');
+  const r2A2Ok = r1A2Ok && !isCutBetween(s, 'r1.A2', 'r2.A2');
+  const r3A2Ok = r2A2Ok && !isCutBetween(s, 'r2.A2', 'r3.A2');
+  const r4A2Ok = r3A2Ok && !isCutBetween(s, 'r3.A2', 'r4.A2');
+
+  const rCoils = {
+    r1: q0 && !isCutBetween(s, 'plc.Q0.0', 'r1.A1') && r1A2Ok,
+    r2: q1 && f !== 'rel' && !isCutBetween(s, 'plc.Q0.1', 'r2.A1') && r2A2Ok,
+    r3: q5 && f !== 'r3' && !isCutBetween(s, 'plc.Q0.5', 'r3.A1') && r3A2Ok,
+    r4: q6 && !isCutBetween(s, 'plc.Q0.6', 'r4.A1') && r4A2Ok,
+  };
+
+  const r1 = relayContact(rCoils.r1, 'r1');
+  const r2 = relayContact(rCoils.r2, 'r2');
+  const r3 = relayContact(rCoils.r3, 'r3');
+  const r4 = relayContact(rCoils.r4, 'r4');
+
   const run =
     invok &&
     (s.iv.hand || s.iv.P.P0700 === 1
       ? s.iv.bop
-      : r2 && !ct(s, '8') && !ct(s, '13'));
+      : r2 && !isCutBetween(s, 'r2.11', 'inv.8') && !isCutBetween(s, 'r2.14', 'inv.13'));
   const move = s.iv.hz > 0.3 && !loadOpen(s);
-  const help = plcRun && (hl || hr);
-  const pulse = Math.floor(s.t / 500) % 2 === 0;
-  const emgActive = esl || esr || s.es || s.liml || s.limr;
-  const yelWarn = help || sl || sr || hs;
-  const red = fDq(2, plcRun && cmn(s, '1L') && emgActive && pulse);
-  const grn = fDq(3, plcRun && cmn(s, '1L') && run && !(hl || hr || sl || sr || hs));
-  const yel = fDq(4, plcRun && cmn(s, '1L') && ((yelWarn && pulse) || (!emgActive && !yelWarn && !grn)));
-  const r3Coil = fDq(5, plcRun && cmn(s, '2L') && (hr || sr || esr || s.limr) && pulse);
-  const r4Coil = fDq(6, plcRun && cmn(s, '2L') && (hl || sl || esl || s.liml) && pulse);
-  const r3 = relayContact(r3Coil && f !== 'r3', 'r3');
-  const r4 = relayContact(r4Coil, 'r4');
-  const right = r3;
-  const left = r4;
-  const bell = fDq(7, plcRun && cmn(s, '2L') && s.bell > 0);
-  const aqVolts =
-    !v || p.plcSbRemoved || ct(s, '2') || ct(s, '5')
-      ? 0
-      : p.plcForceAqMv !== null
-        ? Math.max(0, Math.min(10, p.plcForceAqMv / 1000))
-        : plcRun && q1
-          ? Math.max(0, Math.min(10, +(s.spd / 10).toFixed(2)))
-          : 0;
-  const aqRaw = Math.round((aqVolts / 10) * 27648);
+  const help = plcRun && helpIn;
+
+  // Physical Signal Tower & Side Lamps (require intact output & 024V common wires)
+  const tower024Ok = !isCutBetween(s, 'x1.024#5', 'tower');
+  const red = q2 && tower024Ok && !isCutBetween(s, 'plc.Q0.2', 'x1.Q0.2') && !isCutBetween(s, 'x1.Q0.2', 'tower');
+  const grn = q3 && tower024Ok && !isCutBetween(s, 'plc.Q0.3', 'x1.Q0.3') && !isCutBetween(s, 'x1.Q0.3', 'tower');
+  const yel = q4 && tower024Ok && !isCutBetween(s, 'plc.Q0.4', 'x1.Q0.4') && !isCutBetween(s, 'x1.Q0.4', 'tower');
+  const bell = q7 && tower024Ok && !isCutBetween(s, 'plc.Q0.7', 'x1.Q0.7') && !isCutBetween(s, 'x1.Q0.7', 'tower');
+
+  const r3ComOk = !isCutBetween(s, 'x1.024#5', 'r3.11');
+  const r4ComOk = r3ComOk && !isCutBetween(s, 'r3.11', 'r4.11');
+  const right = r3 && r3ComOk && !isCutBetween(s, 'r3.14', 'x1.23');
+  const left = r4 && r4ComOk && !isCutBetween(s, 'r4.14', 'x1.24');
+
   const swPow = v && !p.swOff && !p.swPowerOut;
-  const adpPow = main && r1 && !p.plugOut && !p.c13Out;
+  const adpPow =
+    main &&
+    r1 &&
+    !isCutBetween(s, 'x1.L1#2', 'r1.11') &&
+    !isCutBetween(s, 'r1.14', 'sk.L') &&
+    !isCutBetween(s, 'x1.N1#3', 'sk.N') &&
+    !p.plugOut &&
+    !p.c13Out;
   const pcPow = adpPow && !p.adpDcOut && !p.pcOff;
   const pcLink = swPow && pcPow && !p.eth1Out;
-  const plcLink = swPow && v && !p.eth2Out;
+  const plcLink = swPow && plcPow && !p.eth2Out;
   const hmiLink = swPow && v && !p.eth3Out;
 
   return {
@@ -297,6 +416,7 @@ export function derive(s: SimState): DerivedState {
     f2,
     psu,
     v,
+    plcPow,
     plcRun,
     plcFault,
     esl,
@@ -315,6 +435,7 @@ export function derive(s: SimState): DerivedState {
     r2,
     r3,
     r4,
+    rCoils,
     swPow,
     adpPow,
     pcPow,
@@ -330,9 +451,10 @@ export function derive(s: SimState): DerivedState {
     left,
     right,
     bell,
-    hm: v && hl,
+    hm: ins[3],
     ins,
-    qs: [q0, q1, red, grn, yel, r3Coil, r4Coil, bell],
+    smIns,
+    qs: [q0, q1, q2, q3, q4, q5, q6, q7],
     aqVolts,
     aqRaw,
   };
@@ -490,6 +612,7 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
   if (f === 'psu') return ['bad', 'مفيش 24 فولت: لمبة DC OK على الباور سبلاي طافية.', 'panel', 'psu'];
   if (s.panel.f2Open) return ['bad', 'حامل فيوز F2 مفتوح. اقفله بضغطتين عشان توصل 24V.', 'panel', 'f2'];
   if (!d.f2) return ['bad', 'مفيش 24 فولت بعد الباور سبلاي: فيوز F2 فاصل.', 'panel', 'f2'];
+  if (!d.plcPow) return ['bad', 'الـ PLC فاصل كهرباء: افحص سلك تغذية +24 (L+) أو 024 (M) عند الـ PLC.', 'panel', 'plc'];
   if (s.panel.plcMcRemoved) return ['bad', 'كارت الميموري MC منزوع من الـ PLC (X50) — ركّبه من شاشة الـ PLC لتشغيل البرنامج.', 'panel', 'plc'];
   if (s.panel.plcStop) return ['warn', 'الـ PLC في وضع STOP. افتح شاشة S7-1200 لوضعه في RUN.', 'panel', 'plc'];
   const e = stNums(s, (x) => x.es);
@@ -510,6 +633,9 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
     return ['bad', 'لاتش الكونتاكتور K1 فاصل: لما تدوس ستارت يلقط وأول ما تشيل إيدك يفصل (افحص 13-14 وكوبري 14→A1).', 'panel', 'k1'];
   }
   if (!d.k) return ['warn', 'جاهز: دوس الزرار الأخضر على الباب.', 'door', 'start'];
+  if (!d.ins[0]) {
+    return ['bad', 'الكونتاكتور K1 ساحب لكن مدخل I0.0 طافي على الـ PLC (افحص سلك I0.0 أو مشترك المداخل 1M).', 'panel', 'plc'];
+  }
   if (s.panel.f1Open) return ['bad', 'حامل فيوز F1 مفتوح. اقفله بضغطتين عشان توصل كهربا للإنفرتر.', 'panel', 'f1'];
   if (!d.f1) return ['bad', 'الإنفرتر من غير كهربا: فيوز F1 فاصل.', 'panel', 'f1'];
   if (f === 'inv') return ['bad', 'الإنفرتر عليه عطل. اقرا الكود من شاشته.', 'panel', 'inv'];
@@ -523,7 +649,7 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
       `st${helpNums[0] || 1}`,
     ];
   }
-  if (d.hl || d.hr) {
+  if (d.help) {
     return [
       'warn',
       `HELP في ستيشن ${helpNums.join(' و ')}: اللمبة بتومض والكاروسيل هيقف بعد ${d.cd} ثانية.`,
@@ -531,20 +657,19 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
       `st${helpNums[0] || 1}`,
     ];
   }
-  if (stopNums.length > 0) {
+  if (d.ins[4] || d.ins[7]) {
     return [
       'warn',
-      `الكاروسيل واقف: سلكتور STOP في ستيشن ${stopNums.join(' و ')}.`,
+      `الكاروسيل واقف: سلكتور STOP في ستيشن ${stopNums.join(' و ') || 'مفعّل على PLC'}.`,
       'line',
-      `st${stopNums[0]}`,
+      `st${stopNums[0] || 1}`,
     ];
   }
-  if (!s.req) return ['', 'K1 ساحب والكاروسيل واقف. دوس الزرار الأخضر.', '', ''];
   if (d.ins[1] && !d.q1) {
     return ['bad', 'حساس حرارة الموتور (I0.1) قافل كأن الموتور سخن فالـ PLC مانع Q0.1.', 'line', 'mot'];
   }
   if (s.panel.rPulled.r2 && d.q1) return ['bad', 'ريليه R2 مخلوع من القاعدة! ركّبه بضغطتين.', 'panel', 'r2'];
-  if (d.q1 && !d.r2) return ['bad', 'Q0.1 منوّر على الـ PLC بس ريليه R2 ما سحبش.', 'panel', 'r2'];
+  if (d.q1 && !d.r2) return ['bad', 'Q0.1 منوّر على الـ PLC بس ريليه R2 ما سحبش (افحص سلك Q0.1 أو 024 عند A2).', 'panel', 'r2'];
   if (d.qs[5] && !d.r3 && !s.panel.rPulled.r3) {
     return ['bad', 'Q0.5 منوّر على الـ PLC بس ريليه R3 ما سحبش ولمبة اليمين طافية.', 'panel', 'r3'];
   }
@@ -585,10 +710,14 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
 }
 
 const plcLive = (s: SimState, t: string, d: DerivedState): boolean => {
+  const sm1M = d.psu && !isCutBetween(s, 'x1.024#2', 'plc.SM_1M');
+  const sm2M = sm1M && !isCutBetween(s, 'plc.SM_1M', 'plc.SM_2M');
+  const sm3M = d.psu && !isCutBetween(s, 'x1.024#3', 'plc.SM_3M');
+  const sm4M = sm3M && !isCutBetween(s, 'plc.SM_3M', 'plc.SM_4M');
   const map: Record<string, boolean> = {
-    'L+': d.v,
-    M: d.v,
-    '1M': d.v,
+    'L+': d.v && !isCutBetween(s, 'x1.+24#3', 'plc.L+'),
+    M: d.psu && !isCutBetween(s, 'x1.024#2', 'plc.M'),
+    '1M': d.psu && !isCutBetween(s, 'x1.024#2', 'plc.M') && !isCutBetween(s, 'plc.M', 'plc.1M'),
     'I0.0': d.ins[0],
     'I0.1': d.ins[1],
     'I0.2': d.ins[2],
@@ -599,8 +728,8 @@ const plcLive = (s: SimState, t: string, d: DerivedState): boolean => {
     'I0.7': d.ins[7],
     'I1.0': d.ins[8],
     'Q0.0': d.qs[0],
-    '1L': d.v,
-    '2L': d.v,
+    '1L': d.v && cmn(s, '1L'),
+    '2L': d.v && cmn(s, '2L'),
     'Q0.1': d.qs[1],
     'Q0.2': d.qs[2],
     'Q0.3': d.qs[3],
@@ -608,16 +737,16 @@ const plcLive = (s: SimState, t: string, d: DerivedState): boolean => {
     'Q0.5': d.qs[5],
     'Q0.6': d.qs[6],
     'Q0.7': d.qs[7],
-    AQ0: d.aqVolts > 0.05,
-    '2M': d.aqVolts > 0.05,
-    SM_1M: d.psu,
-    SM_2M: d.psu,
-    SM_3M: d.psu,
-    SM_4M: d.psu,
+    AQ0: d.aqVolts > 0.05 && !ct(s, '2') && !ct(s, '5'),
+    '2M': d.aqVolts > 0.05 && !ct(s, '2') && !ct(s, '5'),
+    SM_1M: sm1M,
+    SM_2M: sm2M,
+    SM_3M: sm3M,
+    SM_4M: sm4M,
   };
   for (let i = 0; i < 8; i++) {
-    map[`I2.${i}`] = Boolean(d.v && stPlcSig(s, i).any);
-    map[`I3.${i}`] = Boolean(d.v && stPlcSig(s, 8 + i).any);
+    map[`I2.${i}`] = Boolean(d.smIns[i]);
+    map[`I3.${i}`] = Boolean(d.smIns[8 + i]);
   }
   return Boolean(map[t]);
 };
@@ -718,13 +847,14 @@ export function wireCutSummary(s: SimState, k: string): { wireId: number; isCut:
   if (!m) return null;
   const id = Number(m[1]);
   const w = PWL_CACHE.find((x) => x.id === id);
-  if (!w) return null;
-  const cm = /plc\.[12]L/.test(`${w.a} ${w.b}`);
-  if (!CUTL[w.label] && !cm) return null;
+  if (!w || !isCuttableWire(w)) return null;
+  const pl = `${w.a} ${w.b}`.match(/plc\.(\S+)/);
+  const plcDesc = pl ? PLCD[pl[1]] : undefined;
+  const isSafety13 = w.label === '13' && (w.b === 'rope1' || w.b === 'esL');
   return {
     wireId: id,
     isCut: Boolean(s.cut[id]),
-    desc: CUTL[w.label] || 'تغذية 24V لمشترك الخرج',
+    desc: (isSafety13 ? w.job : CUTL[w.label]) || plcDesc || w.job || 'سلك تحكم / تغذية',
   };
 }
 
@@ -1123,16 +1253,15 @@ const onoff = (v: boolean, a = 'شغّال', b = 'فاصل') => (v ? a : b);
 export function plcArt(d: DerivedState, s?: SimState): string {
   const forceActive =
     Boolean(s && (Object.keys(s.panel.plcForceDi).length || Object.keys(s.panel.plcForceDq).length || s.panel.plcForceAqMv !== null));
-  const smDi = s ? s.sts.map((st) => Boolean(d.v && (st.es || st.p !== 1))) : [];
   return plcFaceSvg({
     label: 'PLC1',
-    powered: d.v,
+    powered: d.plcPow,
     run: d.plcRun,
     error: d.plcFault,
     maint: d.plcFault || forceActive,
     di: d.ins,
     dq: d.qs,
-    smDi,
+    smDi: d.smIns,
     withExpansion: true,
     aqOn: d.aqVolts > 0.05,
     p1Link: d.plcLink,
@@ -1257,10 +1386,10 @@ export function meta(s: SimState, rawKey: string): InfoMeta | null {
     ],
     sw: [
       'السويتش SW-1',
-      'سويتش إيثرنت صناعي · 5 مداخل · تغذية 24V DC بفيشة إبرة (Barrel) من فوق',
+      'سويتش إيثرنت صناعي أسود · 5 مداخل حمر · تغذية 24V DC بفيشة إبرة (Barrel) من تحت',
       'بيوصل الكمبيوتر والـ PLC وشاشة سيمنز ببعض.',
       'كابل 24 فولت بفيشة إبرة من روزيتا X1 (+24 و 024)',
-      'P5: PLC · P4: PC1 · P3: شاشة سيمنز · P1/P2: احتياطي',
+      'P1: PLC · P2: PC1 · P3: شاشة سيمنز · P4/P5: فاضي',
       s.panel.swPowerOut
         ? 'فيشة الإبرة 24V منزوعة'
         : s.panel.swOff
@@ -1301,10 +1430,10 @@ export function meta(s: SimState, rawKey: string): InfoMeta | null {
     ],
     cswp: [
       'كابل تغذية السويتش (فيشة إبرة 24V)',
-      'كابل أسود بفيشة إبرة (DC Barrel) راكبة في مدخل السويتش من فوق',
+      'كابل أسود بفيشة إبرة (DC Barrel) راكبة في مدخل السويتش من تحت',
       'بيجيب 24 فولت من روزيتا X1 (+24 و 024) لتشغيل السويتش.',
       'روزيتا X1 (+24 و 024)',
-      'مدخل الباور العلوي في السويتش SW-1',
+      'مدخل الباور السفلي في السويتش SW-1',
       s.panel.swPowerOut ? 'فيشة الإبرة منزوعة من السويتش' : onoff(d.v, 'فيه 24 فولت', 'مفيش'),
     ],
     cusb: [
@@ -1318,22 +1447,22 @@ export function meta(s: SimState, rawKey: string): InfoMeta | null {
     ceth1: [
       'كابل شبكة الكمبيوتر (Cat6 RJ-45)',
       'كابل شبكة رمادي/أبيض بفيشتين RJ45 شفافتين',
-      'بيوصل منفذ RJ-45 الخلفي في PC1 بمدخل 4 في السويتش SW-1.',
+      'بيوصل منفذ RJ-45 الخلفي في PC1 بمدخل 2 في السويتش SW-1.',
       'منفذ RJ-45 في PC1',
-      'السويتش SW-1 (مدخل 4)',
+      'السويتش SW-1 (مدخل 2)',
       s.panel.eth1Out ? 'منزوع (مفصول)' : onoff(d.pcLink, 'متصل (Link ON)', 'لا يوجد اتصال'),
     ],
     ceth2: [
       'كابل شبكة الـ PLC (PROFINET P1)',
       'كابل شبكة أبيض بوصلة RJ45 · PROFINET',
-      'بيوصل منفذ P1 أسفل الـ PLC بمدخل 5 في السويتش SW-1.',
+      'بيوصل منفذ P1 أسفل الـ PLC بمدخل 1 في السويتش SW-1.',
       'الـ PLC · منفذ P1',
-      'السويتش SW-1 (مدخل 5)',
+      'السويتش SW-1 (مدخل 1)',
       s.panel.eth2Out ? 'منزوع (مفصول)' : onoff(d.plcLink, 'متصل PROFINET', 'لا يوجد اتصال'),
     ],
     ceth3: [
       'كابل شاشة سيمنز (PROFINET)',
-      'كابل شبكة أبيض بوصلة RJ45 معدي جوه الخرطوم الحلزوني لضهر الباب',
+      'كابل شبكة أبيض بوصلة RJ45 معدي جوه المجرى والخرطوم الحلزوني لضهر الباب',
       'بيوصل مدخل 3 في السويتش SW-1 بمنفذ PROFINET X1 P1 في ضهر شاشة KTP400 على الباب.',
       'السويتش SW-1 (مدخل 3)',
       'ضهر شاشة سيمنز KTP400 (منفذ X1 P1)',

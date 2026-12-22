@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OB1 [Main] — TIA Portal LAD</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #171717;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 10px 28px;
+    }
+    .bar {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #d4d4d4;
+      background: #ffffff;
+      color: #000000;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+    button.sec {
+      background: #262626;
+      color: #ffffff;
+      border-color: #525252;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 1060px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+    }
+    svg#tiaSvg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #ffffff;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .bar { display: none; }
+      .wrap { border: none; box-shadow: none; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button id="btnPng" type="button">حفظ PNG</button>
+    <button id="btnPrint" class="sec" type="button">PDF / طباعة</button>
+  </div>
+
+  <div class="wrap">
+    <svg id="tiaSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 2020" width="1060" height="2020">
+      <defs>
+        <style>
+          .ob-hdr { font: 700 13.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; }
+          .nw-hdr { font: 700 12.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; }
+          .addr { font: 700 12px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: middle; }
+          .addr-l { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: start; }
+          .addr-r { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: end; }
+          .db-inst { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: middle; }
+          .blk-op { font: 700 13px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: middle; }
+          .blk-type { font: 600 10.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: middle; }
+          .pin { font: 600 11px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; }
+          .lit { font: 700 11.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; }
+          .edge { font: 700 12.5px 'Consolas','DejaVu Sans Mono',monospace; fill: #000000; text-anchor: middle; }
+          .rail { stroke: #000000; stroke-width: 2.8; }
+          .w { stroke: #000000; stroke-width: 1.85; fill: none; stroke-linecap: square; stroke-linejoin: miter; }
+          .ct { stroke: #000000; stroke-width: 2.1; fill: none; stroke-linecap: round; }
+          .bx { fill: #ffffff; stroke: #000000; stroke-width: 1.6; }
+          .bx-sep { stroke: #000000; stroke-width: 1.2; }
+          .nw-bar { fill: #ffffff; stroke: #000000; stroke-width: 1.2; }
+        </style>
+      </defs>
+
+      <rect x="0" y="0" width="1060" height="2020" fill="#ffffff" />
+
+      <!-- Monochrome Engineering Title Strip -->
+      <rect x="12" y="10" width="1036" height="28" fill="#ffffff" stroke="#000000" stroke-width="1.6" />
+      <text x="22" y="29" class="ob-hdr">Main [OB1]</text>
+      <text x="1038" y="29" class="ob-hdr" text-anchor="end">LAD</text>
+
+      <!-- ===================== Network 1 ===================== -->
+      <g transform="translate(0, 48)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 1:</text>
+        <line x1="36" y1="30" x2="36" y2="82" class="rail" />
+        <line x1="36" y1="60" x2="906" y2="60" class="w" />
+        <line x1="940" y1="60" x2="1034" y2="60" class="w" />
+        <path d="M 911 48 Q 902 60 911 72" class="ct" />
+        <path d="M 935 48 Q 944 60 935 72" class="ct" />
+        <text x="923" y="42" class="addr">%Q0.0</text>
+      </g>
+
+      <!-- ===================== Network 2 ===================== -->
+      <g transform="translate(0, 140)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 2:</text>
+        <line x1="36" y1="30" x2="36" y2="144" class="rail" />
+
+        <!-- %I0.3 -->
+        <line x1="36" y1="74" x2="118" y2="74" class="w" />
+        <line x1="118" y1="63" x2="118" y2="85" class="ct" />
+        <line x1="134" y1="63" x2="134" y2="85" class="ct" />
+        <line x1="134" y1="74" x2="220" y2="74" class="w" />
+        <text x="126" y="56" class="addr">%I0.3</text>
+
+        <!-- %I0.6 -->
+        <line x1="36" y1="126" x2="118" y2="126" class="w" />
+        <line x1="118" y1="115" x2="118" y2="137" class="ct" />
+        <line x1="134" y1="115" x2="134" y2="137" class="ct" />
+        <line x1="134" y1="126" x2="220" y2="126" class="w" />
+        <text x="126" y="108" class="addr">%I0.6</text>
+
+        <line x1="220" y1="74" x2="220" y2="126" class="w" />
+        <line x1="220" y1="74" x2="336" y2="74" class="w" />
+        <line x1="336" y1="74" x2="336" y2="102" class="w" />
+        <line x1="336" y1="102" x2="352" y2="102" class="w" />
+
+        <!-- TON Instance DB -->
+        <text x="424" y="42" class="db-inst">%DB3</text>
+        <text x="424" y="55" class="db-inst">"T1_HELP"</text>
+        <rect x="352" y="60" width="144" height="82" class="bx" />
+        <line x1="352" y1="90" x2="496" y2="90" class="bx-sep" />
+        <text x="424" y="74" class="blk-op">TON</text>
+        <text x="424" y="86" class="blk-type">Time</text>
+        <text x="360" y="106" class="pin">IN</text>
+        <text x="360" y="128" class="pin">PT</text>
+        <text x="488" y="106" class="pin" text-anchor="end">Q</text>
+        <text x="488" y="128" class="pin" text-anchor="end">ET</text>
+
+        <line x1="338" y1="124" x2="352" y2="124" class="w" />
+        <text x="332" y="128" class="lit" text-anchor="end">T#5s</text>
+        <line x1="496" y1="102" x2="544" y2="102" class="w" />
+        <line x1="496" y1="124" x2="520" y2="124" class="w" />
+        <text x="526" y="128" class="pin">...</text>
+      </g>
+
+      <!-- ===================== Network 3 ===================== -->
+      <g transform="translate(0, 300)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 3:</text>
+        <line x1="36" y1="30" x2="36" y2="88" class="rail" />
+
+        <line x1="36" y1="62" x2="112" y2="62" class="w" />
+        <line x1="112" y1="51" x2="112" y2="73" class="ct" />
+        <line x1="128" y1="51" x2="128" y2="73" class="ct" />
+        <text x="120" y="44" class="addr">%I0.0</text>
+
+        <line x1="128" y1="62" x2="242" y2="62" class="w" />
+        <line x1="242" y1="51" x2="242" y2="73" class="ct" />
+        <line x1="258" y1="51" x2="258" y2="73" class="ct" />
+        <line x1="244" y1="71" x2="256" y2="53" class="ct" />
+        <text x="250" y="44" class="addr">%I0.1</text>
+
+        <line x1="258" y1="62" x2="372" y2="62" class="w" />
+        <line x1="372" y1="51" x2="372" y2="73" class="ct" />
+        <line x1="388" y1="51" x2="388" y2="73" class="ct" />
+        <line x1="374" y1="71" x2="386" y2="53" class="ct" />
+        <text x="380" y="44" class="addr">%I0.4</text>
+
+        <line x1="388" y1="62" x2="502" y2="62" class="w" />
+        <line x1="502" y1="51" x2="502" y2="73" class="ct" />
+        <line x1="518" y1="51" x2="518" y2="73" class="ct" />
+        <line x1="504" y1="71" x2="516" y2="53" class="ct" />
+        <text x="510" y="44" class="addr">%I0.7</text>
+
+        <line x1="518" y1="62" x2="652" y2="62" class="w" />
+        <line x1="652" y1="51" x2="652" y2="73" class="ct" />
+        <line x1="668" y1="51" x2="668" y2="73" class="ct" />
+        <line x1="654" y1="71" x2="666" y2="53" class="ct" />
+        <text x="660" y="44" class="db-inst">"T1_HELP".Q</text>
+
+        <line x1="668" y1="62" x2="906" y2="62" class="w" />
+        <line x1="940" y1="62" x2="1034" y2="62" class="w" />
+        <path d="M 911 50 Q 902 62 911 74" class="ct" />
+        <path d="M 935 50 Q 944 62 935 74" class="ct" />
+        <text x="923" y="44" class="addr">%Q0.1</text>
+      </g>
+
+      <!-- ===================== Network 4 ===================== -->
+      <g transform="translate(0, 400)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 4:</text>
+        <line x1="36" y1="30" x2="36" y2="178" class="rail" />
+
+        <!-- LIMIT -->
+        <line x1="36" y1="84" x2="175" y2="84" class="w" />
+        <rect x="175" y="42" width="122" height="132" class="bx" />
+        <line x1="175" y1="74" x2="297" y2="74" class="bx-sep" />
+        <text x="236" y="57" class="blk-op">LIMIT</text>
+        <text x="236" y="69" class="blk-type">Real</text>
+        <text x="182" y="88" class="pin">EN</text>
+        <text x="182" y="114" class="pin">MN</text>
+        <text x="182" y="138" class="pin">IN</text>
+        <text x="182" y="162" class="pin">MX</text>
+        <text x="290" y="88" class="pin" text-anchor="end">ENO</text>
+        <text x="290" y="114" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="163" y1="110" x2="175" y2="110" class="w" />
+        <text x="158" y="114" class="lit" text-anchor="end">0.5</text>
+        <line x1="163" y1="134" x2="175" y2="134" class="w" />
+        <text x="158" y="138" class="addr-r">"DB1".Task_Time</text>
+        <line x1="163" y1="158" x2="175" y2="158" class="w" />
+        <text x="158" y="162" class="lit" text-anchor="end">5.0</text>
+
+        <line x1="297" y1="110" x2="309" y2="110" class="w" />
+        <text x="314" y="114" class="addr-l">#rTime</text>
+
+        <!-- ENO -> NORM_X EN -->
+        <line x1="297" y1="84" x2="465" y2="84" class="w" />
+
+        <!-- NORM_X -->
+        <rect x="465" y="42" width="128" height="132" class="bx" />
+        <line x1="465" y1="74" x2="593" y2="74" class="bx-sep" />
+        <text x="529" y="57" class="blk-op">NORM_X</text>
+        <text x="529" y="69" class="blk-type">Real to Real</text>
+        <text x="472" y="88" class="pin">EN</text>
+        <text x="472" y="114" class="pin">MIN</text>
+        <text x="472" y="138" class="pin">VALUE</text>
+        <text x="472" y="162" class="pin">MAX</text>
+        <text x="586" y="88" class="pin" text-anchor="end">ENO</text>
+        <text x="586" y="114" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="453" y1="110" x2="465" y2="110" class="w" />
+        <text x="448" y="114" class="lit" text-anchor="end">0.5</text>
+        <line x1="453" y1="134" x2="465" y2="134" class="w" />
+        <text x="448" y="138" class="addr-r">#rTime</text>
+        <line x1="453" y1="158" x2="465" y2="158" class="w" />
+        <text x="448" y="162" class="lit" text-anchor="end">5.0</text>
+
+        <line x1="593" y1="110" x2="605" y2="110" class="w" />
+        <text x="610" y="114" class="addr-l">#rNorm</text>
+
+        <!-- ENO -> SCALE_X EN -->
+        <line x1="593" y1="84" x2="762" y2="84" class="w" />
+
+        <!-- SCALE_X -->
+        <rect x="762" y="42" width="128" height="132" class="bx" />
+        <line x1="762" y1="74" x2="890" y2="74" class="bx-sep" />
+        <text x="826" y="57" class="blk-op">SCALE_X</text>
+        <text x="826" y="69" class="blk-type">Real to Int</text>
+        <text x="769" y="88" class="pin">EN</text>
+        <text x="769" y="114" class="pin">MIN</text>
+        <text x="769" y="138" class="pin">VALUE</text>
+        <text x="769" y="162" class="pin">MAX</text>
+        <text x="883" y="88" class="pin" text-anchor="end">ENO</text>
+        <text x="883" y="114" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="750" y1="110" x2="762" y2="110" class="w" />
+        <text x="745" y="114" class="lit" text-anchor="end">27648</text>
+        <line x1="750" y1="134" x2="762" y2="134" class="w" />
+        <text x="745" y="138" class="addr-r">#rNorm</text>
+        <line x1="750" y1="158" x2="762" y2="158" class="w" />
+        <text x="745" y="162" class="lit" text-anchor="end">2765</text>
+
+        <line x1="890" y1="84" x2="920" y2="84" class="w" />
+        <line x1="890" y1="110" x2="904" y2="110" class="w" />
+        <text x="910" y="114" class="addr-l">%QW80</text>
+      </g>
+
+      <!-- ===================== Network 5 ===================== -->
+      <g transform="translate(0, 592)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 5:</text>
+        <line x1="36" y1="30" x2="36" y2="192" class="rail" />
+
+        <!-- Branch 1: %I0.2 -> CTU -->
+        <line x1="36" y1="98" x2="108" y2="98" class="w" />
+        <line x1="108" y1="87" x2="108" y2="109" class="ct" />
+        <line x1="124" y1="87" x2="124" y2="109" class="ct" />
+        <text x="116" y="80" class="addr">%I0.2</text>
+        <line x1="124" y1="98" x2="270" y2="98" class="w" />
+
+        <text x="342" y="42" class="db-inst">%DB4</text>
+        <text x="342" y="55" class="db-inst">"C1_PROD"</text>
+        <rect x="270" y="60" width="144" height="104" class="bx" />
+        <line x1="270" y1="90" x2="414" y2="90" class="bx-sep" />
+        <text x="342" y="74" class="blk-op">CTU</text>
+        <text x="342" y="86" class="blk-type">Int</text>
+        <text x="278" y="102" class="pin">CU</text>
+        <text x="278" y="126" class="pin">R</text>
+        <text x="278" y="150" class="pin">PV</text>
+        <text x="406" y="102" class="pin" text-anchor="end">Q</text>
+        <text x="406" y="150" class="pin" text-anchor="end">CV</text>
+
+        <line x1="256" y1="122" x2="270" y2="122" class="w" />
+        <text x="250" y="126" class="addr-r">%M3.0</text>
+        <line x1="256" y1="146" x2="270" y2="146" class="w" />
+        <text x="250" y="150" class="addr-r">"DB1".Target</text>
+
+        <line x1="414" y1="98" x2="430" y2="98" class="w" />
+        <text x="436" y="102" class="addr-l">%M10.4</text>
+        <line x1="414" y1="146" x2="430" y2="146" class="w" />
+        <text x="436" y="150" class="addr-l">"DB1".Actual</text>
+
+        <!-- Branch 2: SUB -->
+        <line x1="36" y1="184" x2="572" y2="184" class="w" />
+        <line x1="572" y1="184" x2="572" y2="98" class="w" />
+        <line x1="572" y1="98" x2="684" y2="98" class="w" />
+
+        <rect x="684" y="60" width="144" height="104" class="bx" />
+        <line x1="684" y1="90" x2="828" y2="90" class="bx-sep" />
+        <text x="756" y="74" class="blk-op">SUB</text>
+        <text x="756" y="86" class="blk-type">Int</text>
+        <text x="692" y="102" class="pin">EN</text>
+        <text x="692" y="126" class="pin">IN1</text>
+        <text x="692" y="150" class="pin">IN2</text>
+        <text x="820" y="102" class="pin" text-anchor="end">ENO</text>
+        <text x="820" y="126" class="pin" text-anchor="end">OUT</text>
+
+        <line x1="670" y1="122" x2="684" y2="122" class="w" />
+        <text x="664" y="126" class="addr-r">"DB1".Actual</text>
+        <line x1="670" y1="146" x2="684" y2="146" class="w" />
+        <text x="664" y="150" class="addr-r">"DB1".Target</text>
+
+        <line x1="828" y1="98" x2="856" y2="98" class="w" />
+        <line x1="828" y1="122" x2="844" y2="122" class="w" />
+        <text x="850" y="126" class="addr-l">"DB1".Diff</text>
+      </g>
+
+      <!-- ===================== Network 6 ===================== -->
+      <g transform="translate(0, 800)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 6:</text>
+        <line x1="36" y1="30" x2="36" y2="128" class="rail" />
+
+        <line x1="36" y1="62" x2="118" y2="62" class="w" />
+        <line x1="118" y1="51" x2="118" y2="73" class="ct" />
+        <line x1="134" y1="51" x2="134" y2="73" class="ct" />
+        <line x1="134" y1="62" x2="216" y2="62" class="w" />
+        <text x="126" y="45" class="addr">%I0.5</text>
+
+        <line x1="36" y1="112" x2="118" y2="112" class="w" />
+        <line x1="118" y1="101" x2="118" y2="123" class="ct" />
+        <line x1="134" y1="101" x2="134" y2="123" class="ct" />
+        <line x1="134" y1="112" x2="216" y2="112" class="w" />
+        <text x="126" y="95" class="addr">%I1.0</text>
+
+        <line x1="216" y1="62" x2="216" y2="112" class="w" />
+        <line x1="216" y1="62" x2="320" y2="62" class="w" />
+
+        <line x1="320" y1="51" x2="320" y2="73" class="ct" />
+        <line x1="336" y1="51" x2="336" y2="73" class="ct" />
+        <text x="328" y="45" class="addr">%M0.5</text>
+
+        <line x1="336" y1="62" x2="906" y2="62" class="w" />
+        <line x1="940" y1="62" x2="1034" y2="62" class="w" />
+        <path d="M 911 50 Q 902 62 911 74" class="ct" />
+        <path d="M 935 50 Q 944 62 935 74" class="ct" />
+        <text x="923" y="45" class="addr">%Q0.2</text>
+      </g>
+
+      <!-- ===================== Network 7 ===================== -->
+      <g transform="translate(0, 944)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 7:</text>
+        <line x1="36" y1="30" x2="36" y2="84" class="rail" />
+
+        <line x1="36" y1="60" x2="118" y2="60" class="w" />
+        <line x1="118" y1="49" x2="118" y2="71" class="ct" />
+        <line x1="134" y1="49" x2="134" y2="71" class="ct" />
+        <text x="126" y="43" class="addr">%Q0.1</text>
+
+        <line x1="134" y1="60" x2="262" y2="60" class="w" />
+        <line x1="262" y1="49" x2="262" y2="71" class="ct" />
+        <line x1="278" y1="49" x2="278" y2="71" class="ct" />
+        <line x1="264" y1="69" x2="276" y2="51" class="ct" />
+        <text x="270" y="43" class="addr">%I0.3</text>
+
+        <line x1="278" y1="60" x2="406" y2="60" class="w" />
+        <line x1="406" y1="49" x2="406" y2="71" class="ct" />
+        <line x1="422" y1="49" x2="422" y2="71" class="ct" />
+        <line x1="408" y1="69" x2="420" y2="51" class="ct" />
+        <text x="414" y="43" class="addr">%I0.6</text>
+
+        <line x1="422" y1="60" x2="906" y2="60" class="w" />
+        <line x1="940" y1="60" x2="1034" y2="60" class="w" />
+        <path d="M 911 48 Q 902 60 911 72" class="ct" />
+        <path d="M 935 48 Q 944 60 935 72" class="ct" />
+        <text x="923" y="43" class="addr">%Q0.3</text>
+      </g>
+
+      <!-- ===================== Network 8 (100% Fixed Boolean Logic) ===================== -->
+      <g transform="translate(0, 1042)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 8:</text>
+        <line x1="36" y1="30" x2="36" y2="268" class="rail" />
+
+        <!-- Warning Flash Branch: (%I0.3 || %I0.6 || %I0.4 || %I0.7) -> %M0.5 -->
+        <line x1="36" y1="58" x2="118" y2="58" class="w" />
+        <line x1="118" y1="47" x2="118" y2="69" class="ct" />
+        <line x1="134" y1="47" x2="134" y2="69" class="ct" />
+        <line x1="134" y1="58" x2="216" y2="58" class="w" />
+        <text x="126" y="42" class="addr">%I0.3</text>
+
+        <line x1="36" y1="104" x2="118" y2="104" class="w" />
+        <line x1="118" y1="93" x2="118" y2="115" class="ct" />
+        <line x1="134" y1="93" x2="134" y2="115" class="ct" />
+        <line x1="134" y1="104" x2="216" y2="104" class="w" />
+        <text x="126" y="88" class="addr">%I0.6</text>
+
+        <line x1="36" y1="150" x2="118" y2="150" class="w" />
+        <line x1="118" y1="139" x2="118" y2="161" class="ct" />
+        <line x1="134" y1="139" x2="134" y2="161" class="ct" />
+        <line x1="134" y1="150" x2="216" y2="150" class="w" />
+        <text x="126" y="134" class="addr">%I0.4</text>
+
+        <line x1="36" y1="196" x2="118" y2="196" class="w" />
+        <line x1="118" y1="185" x2="118" y2="207" class="ct" />
+        <line x1="134" y1="185" x2="134" y2="207" class="ct" />
+        <line x1="134" y1="196" x2="216" y2="196" class="w" />
+        <text x="126" y="180" class="addr">%I0.7</text>
+
+        <line x1="216" y1="58" x2="216" y2="196" class="w" />
+        <line x1="216" y1="58" x2="320" y2="58" class="w" />
+
+        <line x1="320" y1="47" x2="320" y2="69" class="ct" />
+        <line x1="336" y1="47" x2="336" y2="69" class="ct" />
+        <text x="328" y="42" class="addr">%M0.5</text>
+
+        <!-- Standby Steady Branch: NC %Q0.3, %I0.5, %I1.0, %I0.3, %I0.6, %I0.4, %I0.7 -->
+        <line x1="36" y1="252" x2="90" y2="252" class="w" />
+        <line x1="90" y1="241" x2="90" y2="263" class="ct" />
+        <line x1="106" y1="241" x2="106" y2="263" class="ct" />
+        <line x1="92" y1="261" x2="104" y2="243" class="ct" />
+        <text x="98" y="236" class="addr">%Q0.3</text>
+
+        <line x1="106" y1="252" x2="196" y2="252" class="w" />
+        <line x1="196" y1="241" x2="196" y2="263" class="ct" />
+        <line x1="212" y1="241" x2="212" y2="263" class="ct" />
+        <line x1="198" y1="261" x2="210" y2="243" class="ct" />
+        <text x="204" y="236" class="addr">%I0.5</text>
+
+        <line x1="212" y1="252" x2="302" y2="252" class="w" />
+        <line x1="302" y1="241" x2="302" y2="263" class="ct" />
+        <line x1="318" y1="241" x2="318" y2="263" class="ct" />
+        <line x1="304" y1="261" x2="316" y2="243" class="ct" />
+        <text x="310" y="236" class="addr">%I1.0</text>
+
+        <line x1="318" y1="252" x2="408" y2="252" class="w" />
+        <line x1="408" y1="241" x2="408" y2="263" class="ct" />
+        <line x1="424" y1="241" x2="424" y2="263" class="ct" />
+        <line x1="410" y1="261" x2="422" y2="243" class="ct" />
+        <text x="416" y="236" class="addr">%I0.3</text>
+
+        <line x1="424" y1="252" x2="514" y2="252" class="w" />
+        <line x1="514" y1="241" x2="514" y2="263" class="ct" />
+        <line x1="530" y1="241" x2="530" y2="263" class="ct" />
+        <line x1="516" y1="261" x2="528" y2="243" class="ct" />
+        <text x="522" y="236" class="addr">%I0.6</text>
+
+        <line x1="530" y1="252" x2="620" y2="252" class="w" />
+        <line x1="620" y1="241" x2="620" y2="263" class="ct" />
+        <line x1="636" y1="241" x2="636" y2="263" class="ct" />
+        <line x1="622" y1="261" x2="634" y2="243" class="ct" />
+        <text x="628" y="236" class="addr">%I0.4</text>
+
+        <line x1="636" y1="252" x2="726" y2="252" class="w" />
+        <line x1="726" y1="241" x2="726" y2="263" class="ct" />
+        <line x1="742" y1="241" x2="742" y2="263" class="ct" />
+        <line x1="728" y1="261" x2="740" y2="243" class="ct" />
+        <text x="734" y="236" class="addr">%I0.7</text>
+
+        <line x1="742" y1="252" x2="830" y2="252" class="w" />
+        <line x1="830" y1="58" x2="830" y2="252" class="w" />
+
+        <line x1="336" y1="58" x2="906" y2="58" class="w" />
+        <line x1="940" y1="58" x2="1034" y2="58" class="w" />
+        <path d="M 911 46 Q 902 58 911 70" class="ct" />
+        <path d="M 935 46 Q 944 58 935 70" class="ct" />
+        <text x="923" y="42" class="addr">%Q0.4</text>
+      </g>
+
+      <!-- ===================== Network 9 ===================== -->
+      <g transform="translate(0, 1326)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 9:</text>
+        <line x1="36" y1="30" x2="36" y2="316" class="rail" />
+
+        <!-- %I0.6 || %I0.7 || %I1.0 -> %M0.5 -> %Q0.5 -->
+        <line x1="36" y1="58" x2="118" y2="58" class="w" />
+        <line x1="118" y1="47" x2="118" y2="69" class="ct" />
+        <line x1="134" y1="47" x2="134" y2="69" class="ct" />
+        <line x1="134" y1="58" x2="216" y2="58" class="w" />
+        <text x="126" y="42" class="addr">%I0.6</text>
+
+        <line x1="36" y1="104" x2="118" y2="104" class="w" />
+        <line x1="118" y1="93" x2="118" y2="115" class="ct" />
+        <line x1="134" y1="93" x2="134" y2="115" class="ct" />
+        <line x1="134" y1="104" x2="216" y2="104" class="w" />
+        <text x="126" y="88" class="addr">%I0.7</text>
+
+        <line x1="36" y1="150" x2="118" y2="150" class="w" />
+        <line x1="118" y1="139" x2="118" y2="161" class="ct" />
+        <line x1="134" y1="139" x2="134" y2="161" class="ct" />
+        <line x1="134" y1="150" x2="216" y2="150" class="w" />
+        <text x="126" y="134" class="addr">%I1.0</text>
+
+        <line x1="216" y1="58" x2="216" y2="150" class="w" />
+        <line x1="216" y1="58" x2="320" y2="58" class="w" />
+        <line x1="320" y1="47" x2="320" y2="69" class="ct" />
+        <line x1="336" y1="47" x2="336" y2="69" class="ct" />
+        <text x="328" y="42" class="addr">%M0.5</text>
+
+        <line x1="336" y1="58" x2="906" y2="58" class="w" />
+        <line x1="940" y1="58" x2="1034" y2="58" class="w" />
+        <path d="M 911 46 Q 902 58 911 70" class="ct" />
+        <path d="M 935 46 Q 944 58 935 70" class="ct" />
+        <text x="923" y="42" class="addr">%Q0.5</text>
+
+        <!-- %I0.3 || %I0.4 || %I0.5 -> %M0.5 -> %Q0.6 -->
+        <line x1="36" y1="210" x2="118" y2="210" class="w" />
+        <line x1="118" y1="199" x2="118" y2="221" class="ct" />
+        <line x1="134" y1="199" x2="134" y2="221" class="ct" />
+        <line x1="134" y1="210" x2="216" y2="210" class="w" />
+        <text x="126" y="194" class="addr">%I0.3</text>
+
+        <line x1="36" y1="256" x2="118" y2="256" class="w" />
+        <line x1="118" y1="245" x2="118" y2="267" class="ct" />
+        <line x1="134" y1="245" x2="134" y2="267" class="ct" />
+        <line x1="134" y1="256" x2="216" y2="256" class="w" />
+        <text x="126" y="240" class="addr">%I0.4</text>
+
+        <line x1="36" y1="302" x2="118" y2="302" class="w" />
+        <line x1="118" y1="291" x2="118" y2="313" class="ct" />
+        <line x1="134" y1="291" x2="134" y2="313" class="ct" />
+        <line x1="134" y1="302" x2="216" y2="302" class="w" />
+        <text x="126" y="286" class="addr">%I0.5</text>
+
+        <line x1="216" y1="210" x2="216" y2="302" class="w" />
+        <line x1="216" y1="210" x2="320" y2="210" class="w" />
+        <line x1="320" y1="199" x2="320" y2="221" class="ct" />
+        <line x1="336" y1="199" x2="336" y2="221" class="ct" />
+        <text x="328" y="194" class="addr">%M0.5</text>
+
+        <line x1="336" y1="210" x2="906" y2="210" class="w" />
+        <line x1="940" y1="210" x2="1034" y2="210" class="w" />
+        <path d="M 911 198 Q 902 210 911 222" class="ct" />
+        <path d="M 935 198 Q 944 210 935 222" class="ct" />
+        <text x="923" y="194" class="addr">%Q0.6</text>
+      </g>
+
+      <!-- ===================== Network 10 ===================== -->
+      <g transform="translate(0, 1662)">
+        <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
+        <text x="22" y="16.5" class="nw-hdr">Network 10:</text>
+        <line x1="36" y1="30" x2="36" y2="320" class="rail" />
+
+        <!-- %Q0.1 |P| (%M2.0) -->
+        <line x1="36" y1="74" x2="112" y2="74" class="w" />
+        <line x1="112" y1="63" x2="112" y2="85" class="ct" />
+        <line x1="140" y1="63" x2="140" y2="85" class="ct" />
+        <text x="126" y="79" class="edge">P</text>
+        <text x="126" y="56" class="addr">%Q0.1</text>
+        <text x="126" y="99" class="addr">%M2.0</text>
+        <line x1="140" y1="74" x2="216" y2="74" class="w" />
+
+        <!-- %Q0.1 |N| (%M2.1) -->
+        <line x1="36" y1="142" x2="112" y2="142" class="w" />
+        <line x1="112" y1="131" x2="112" y2="153" class="ct" />
+        <line x1="140" y1="131" x2="140" y2="153" class="ct" />
+        <text x="126" y="147" class="edge">N</text>
+        <text x="126" y="124" class="addr">%Q0.1</text>
+        <text x="126" y="167" class="addr">%M2.1</text>
+        <line x1="140" y1="142" x2="216" y2="142" class="w" />
+
+        <line x1="216" y1="74" x2="216" y2="142" class="w" />
+        <line x1="216" y1="74" x2="336" y2="74" class="w" />
+        <line x1="336" y1="74" x2="336" y2="102" class="w" />
+        <line x1="336" y1="102" x2="352" y2="102" class="w" />
+
+        <!-- TP Instance DB -->
+        <text x="424" y="42" class="db-inst">%DB5</text>
+        <text x="424" y="55" class="db-inst">"T2_BELL"</text>
+        <rect x="352" y="60" width="144" height="82" class="bx" />
+        <line x1="352" y1="90" x2="496" y2="90" class="bx-sep" />
+        <text x="424" y="74" class="blk-op">TP</text>
+        <text x="424" y="86" class="blk-type">Time</text>
+        <text x="360" y="106" class="pin">IN</text>
+        <text x="360" y="128" class="pin">PT</text>
+        <text x="488" y="106" class="pin" text-anchor="end">Q</text>
+        <text x="488" y="128" class="pin" text-anchor="end">ET</text>
+
+        <line x1="338" y1="124" x2="352" y2="124" class="w" />
+        <text x="332" y="128" class="lit" text-anchor="end">T#3s</text>
+        <line x1="496" y1="124" x2="520" y2="124" class="w" />
+        <text x="526" y="128" class="pin">...</text>
+
+        <!-- Q -> %Q0.7 -->
+        <line x1="496" y1="102" x2="906" y2="102" class="w" />
+        <line x1="940" y1="102" x2="1034" y2="102" class="w" />
+        <path d="M 911 90 Q 902 102 911 114" class="ct" />
+        <path d="M 935 90 Q 944 102 935 114" class="ct" />
+        <text x="923" y="85" class="addr">%Q0.7</text>
+
+        <!-- Lower branch: MOVE %IB2 -> "DB2".ST1_8 , MOVE %IB3 -> "DB2".ST9_16 -->
+        <line x1="36" y1="252" x2="160" y2="252" class="w" />
+
+        <rect x="160" y="218" width="136" height="86" class="bx" />
+        <line x1="160" y1="242" x2="296" y2="242" class="bx-sep" />
+        <text x="228" y="234" class="blk-op">MOVE</text>
+        <text x="168" y="256" class="pin">EN</text>
+        <text x="168" y="284" class="pin">IN</text>
+        <text x="288" y="256" class="pin" text-anchor="end">ENO</text>
+        <text x="288" y="284" class="pin" text-anchor="end">OUT1</text>
+
+        <line x1="146" y1="280" x2="160" y2="280" class="w" />
+        <text x="140" y="284" class="addr-r">%IB2</text>
+        <line x1="296" y1="280" x2="312" y2="280" class="w" />
+        <text x="318" y="284" class="addr-l">"DB2".ST1_8</text>
+
+        <line x1="296" y1="252" x2="540" y2="252" class="w" />
+
+        <rect x="540" y="218" width="136" height="86" class="bx" />
+        <line x1="540" y1="242" x2="676" y2="242" class="bx-sep" />
+        <text x="608" y="234" class="blk-op">MOVE</text>
+        <text x="548" y="256" class="pin">EN</text>
+        <text x="548" y="284" class="pin">IN</text>
+        <text x="668" y="256" class="pin" text-anchor="end">ENO</text>
+        <text x="668" y="284" class="pin" text-anchor="end">OUT1</text>
+
+        <line x1="526" y1="280" x2="540" y2="280" class="w" />
+        <text x="520" y="284" class="addr-r">%IB3</text>
+        <line x1="676" y1="280" x2="692" y2="280" class="w" />
+        <text x="698" y="284" class="addr-l">"DB2".ST9_16</text>
+
+        <line x1="676" y1="252" x2="710" y2="252" class="w" />
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    (function () {
+      const svg = document.getElementById('tiaSvg');
+      document.getElementById('btnPrint').addEventListener('click', () => window.print());
+      document.getElementById('btnPng').addEventListener('click', () => {
+        const xml = new XMLSerializer().serializeToString(svg);
+        const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const scale = 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = 1060 * scale;
+          canvas.height = 2020 * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement('a');
+          a.download = 'OB1_TIA_Portal_Monochrome.png';
+          a.href = canvas.toDataURL('image/png');
+          a.click();
+        };
+        img.src = url;
+      });
+    })();
+  </script>
+</body>
+</html>

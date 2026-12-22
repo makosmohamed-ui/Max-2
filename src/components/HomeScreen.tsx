@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -17,10 +17,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { SimViewId } from '../types/sim';
-import doorHmiImg from '../assets/images/card_door_hmi_1797840787234.jpg';
-import carouselLineImg from '../assets/images/card_carousel_line_1797840788786.jpg';
-import wiringLabImg from '../assets/images/card_wiring_lab_1797840788621.jpg';
-import manualsSchematicImg from '../assets/images/card_manuals_schematic_1797840789086.jpg';
 
 export type AppScreen = 'home' | 'sim' | 'lab' | 'lab-pan' | 'invs' | 'm1' | 'm2';
 
@@ -49,6 +45,22 @@ interface PhotoIconCard {
 export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const [subView, setSubView] = useState<'main' | 'koosha'>('main');
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
+
+  // Preload lightweight WebP card icons in the background so Koosha view opens instantly
+  useEffect(() => {
+    const urls = [
+      `${BASE}assets/aistudio/IMG_3481-preview.webp`,
+      `${BASE}assets/aistudio/card_door_hmi.webp?v=2`,
+      `${BASE}assets/aistudio/card_carousel_drive.webp?v=2`,
+      `${BASE}assets/aistudio/card_station_box.webp?v=2`,
+      `${BASE}assets/aistudio/card_manuals_schematic.webp`,
+    ];
+    urls.forEach((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+    });
+  }, []);
 
   const markImgError = (id: string) => {
     setImgErrors((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
@@ -84,12 +96,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       id: 'door',
       title: 'باب اللوحة و HMI',
       subtitle: 'شاشة سيمنز KTP400 وزراير الستارت والطوارئ',
-      image: doorHmiImg,
-      alt: 'واجهة باب لوحة التحكم وشاشة HMI الصناعية',
+      image: `${BASE}assets/aistudio/card_door_hmi.webp?v=2`,
+      alt: 'صورة باب لوحة كوشا الفعلية مع شاشة سيمنز KTP400 وزرار الستارت والطوارئ',
       accent: '#7b8cde',
       borderClass: 'border-[#7b8cde]/30 hover:border-[#7b8cde]/65',
       iconBgClass: 'border-[#7b8cde]/35 bg-[#1b2038]/90 text-[#9aa8ef]',
       cornerClass: 'border-[#7b8cde]/80',
+      imageClassName: 'object-cover object-left',
       icon: Monitor,
       onClick: () => onNavigate('sim', 'door'),
     },
@@ -97,12 +110,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       id: 'line',
       title: 'حركة خط الكاروسيل',
       subtitle: 'الموتور والجيربوكس والإنفرتر SINAMICS V20',
-      image: carouselLineImg,
-      alt: 'محرك خط الكاروسيل الكهربائي ومجموعة النقل',
+      image: `${BASE}assets/aistudio/card_carousel_drive.webp?v=2`,
+      alt: 'صورة مجموعة الحركة والجيربوكس وقرص الدوران الفعلية لخط كارسول كوشا',
       accent: '#5d86d6',
       borderClass: 'border-[#5d86d6]/30 hover:border-[#5d86d6]/65',
       iconBgClass: 'border-[#5d86d6]/35 bg-[#162238]/90 text-[#86aaef]',
       cornerClass: 'border-[#5d86d6]/80',
+      imageClassName: 'object-cover object-left',
       icon: Cog,
       onClick: () => onNavigate('sim', 'line'),
     },
@@ -110,13 +124,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       id: 'station',
       title: 'الستيشنات (1–16)',
       subtitle: 'علب التحكم واللمبات وإشارات الإدخال I2 / I3',
-      image: `${BASE}assets/aistudio/IMG_5241_c9479e5d.jpeg`,
-      alt: 'صورة علبة الستيشن الفعلية من خط الكاروسيل بأزرار HELP و RUN و STOP والطوارئ',
+      image: `${BASE}assets/aistudio/card_station_box.webp?v=2`,
+      alt: 'صورة علبة الإيمرجنسي والستيشن الفعلية من خط الكاروسيل بأزرار HELP و RUN و STOP والطوارئ',
       accent: '#2bb59e',
       borderClass: 'border-[#2bb59e]/30 hover:border-[#2bb59e]/65',
       iconBgClass: 'border-[#2bb59e]/35 bg-[#112625]/90 text-[#55d3bd]',
       cornerClass: 'border-[#2bb59e]/80',
-      imageClassName: 'object-cover object-[42%_46%]',
+      imageClassName: 'object-cover object-left',
       icon: SlidersHorizontal,
       onClick: () => onNavigate('sim', 'station'),
     },
@@ -124,7 +138,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
       id: 'manual',
       title: 'مانوال الخط والمخططات',
       subtitle: '9 شيتات رسمية لتوصيلات لوحة كوشا ومراجع القطع',
-      image: manualsSchematicImg,
+      image: `${BASE}assets/aistudio/card_manuals_schematic.webp`,
       alt: 'مخططات كهربائية ووحدة PLC صناعية',
       accent: '#39a9c8',
       borderClass: 'border-[#39a9c8]/30 hover:border-[#39a9c8]/65',
@@ -154,7 +168,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             src={card.image}
             alt={card.alt}
             referrerPolicy="no-referrer"
-            loading={card.featured ? 'eager' : 'lazy'}
+            loading="eager"
             decoding="async"
             onError={() => markImgError(card.id)}
             className={`pointer-events-none absolute inset-y-0 left-0 h-full transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
@@ -432,7 +446,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             id: 'lab',
             title: 'ورشة التوصيل الحر',
             subtitle: 'توصيل الأسلاك يدويًا، كشف القصر، والتدرب على استخدام الأفوميتر',
-            image: wiringLabImg,
+            image: `${BASE}assets/aistudio/card_wiring_lab.webp`,
             alt: 'طاولة تدريب توصيل كهربائي مع روزتة وأفوميتر',
             accent: '#d99559',
             borderClass: 'border-[#d99559]/30 hover:border-[#d99559]/65',
