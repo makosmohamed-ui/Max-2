@@ -274,10 +274,32 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
   const smDi = opts.smDi || [];
   const withExpansion = Boolean(opts.withExpansion);
   const sbInstalled = opts.sb1232Installed !== false;
+  const aqActive = opts.aqOn !== undefined ? Boolean(opts.aqOn) : run;
   const p1Link = Boolean(opts.p1Link);
   const p1RxTx = Boolean(opts.p1RxTx);
   const p2Link = Boolean(opts.p2Link);
   const mcInserted = opts.mcInserted !== false;
+
+  const sbPocket = (cx: number, cy: number, on: boolean, color = '#6dff4a') =>
+    `<rect x="${cx - 6}" y="${cy - 4.8}" width="12" height="9.6" rx="1.2" fill="#232b33" stroke="#3c464f" stroke-width=".75"/>` +
+    `<rect x="${cx - 4.6}" y="${cy - 3.4}" width="9.2" height="6.8" rx="0.8" fill="#181f25"/>` +
+    plcLamp(cx, cy, on, color);
+
+  // Authentic SB 1232 AQ Signal Board LEDs (top 4 recessed lenses + bottom AQ 0 bracket & 4 recessed lenses)
+  let sbLeds = '';
+  if (sbInstalled) {
+    const sbXs = [434, 456.8, 479.6, 502.4];
+    sbLeds +=
+      `<text x="424" y="397" style="font:600 12px ${F};fill:#dce4eb;text-anchor:start;direction:ltr">AQ</text>` +
+      `<path d="M424 417 L424 402 L512 402 L512 417" fill="none" stroke="#cbd5e1" stroke-width=".95" opacity=".78"/>` +
+      `<text x="434" y="415" style="font:600 12px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">0</text>`;
+    for (let i = 0; i < 4; i++) {
+      // Top row: pocket 0 = DIAG/status (green OK, red on fault), pockets 1..3 unlit dark lenses
+      sbLeds += sbPocket(sbXs[i], 246.1, i === 0 && powered, error ? '#ff4d4d' : '#6dff4a');
+      // Bottom row: pocket 0 = AQ 0 active channel LED (bright green when outputting 0-10V), pockets 1..3 unlit
+      sbLeds += sbPocket(sbXs[i], 428.2, i === 0 && powered && aqActive, '#6dff4a');
+    }
+  }
 
   let leds = '';
   // CPU status LEDs (RUN/STOP, ERROR, MAINT) — snapped to exact dark lens centers on plc1215c.webp
@@ -322,7 +344,7 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
     `<image href="${PART_PHOTOS.plc1215c}" x="0" y="0" width="1002" height="645" preserveAspectRatio="none"/>` +
     tagPlate +
     mcBadge +
-    (sbInstalled ? '' : SB1232_BLANK) +
+    (sbInstalled ? sbLeds : SB1232_BLANK) +
     leds +
     (withExpansion ? sm1221ExpansionSvg(powered, smDi) : '')
   );

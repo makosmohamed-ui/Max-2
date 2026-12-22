@@ -385,42 +385,106 @@ class IndustrialAudioEngine {
     }
   }
 
+  private activeBuzzerGain: GainNode | null = null;
+
   private playBuzzerPulse(): void {
     try {
       const ctx = this.getReadyContext();
       if (!ctx) return;
       const t = ctx.currentTime;
-      const dur = 0.24;
+      const dur = 0.5; // Exact 500 ms ON measured from real Koosha tower buzzer
 
-      const osc = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
+      // Core 3105 Hz piezo fundamental + subtle diaphragm shimmer + 3rd harmonic bite (9315 Hz)
+      const oscMain = ctx.createOscillator();
+      const oscShimmer = ctx.createOscillator();
+      const oscHarm3 = ctx.createOscillator();
+      const mainMix = ctx.createGain();
+      const shimmerMix = ctx.createGain();
+      const harm3Mix = ctx.createGain();
 
-      // Clear industrial stack-light start/stop warning buzzer
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(1680, t);
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(1692, t);
+      oscMain.type = 'sine';
+      oscMain.frequency.setValueAtTime(3126, t);
+      oscMain.frequency.exponentialRampToValueAtTime(3105, t + 0.012);
 
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(2500, t);
-      filter.Q.setValueAtTime(1.4, t);
+      oscShimmer.type = 'sine';
+      oscShimmer.frequency.setValueAtTime(3111, t);
 
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.072, t + 0.015);
-      gain.gain.setValueAtTime(0.065, t + dur - 0.028);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      oscHarm3.type = 'sine';
+      oscHarm3.frequency.setValueAtTime(9315, t);
 
-      osc.connect(filter);
-      osc2.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
+      mainMix.gain.setValueAtTime(1.0, t);
+      shimmerMix.gain.setValueAtTime(0.16, t);
+      harm3Mix.gain.setValueAtTime(0.026, t);
 
-      osc.start(t);
-      osc2.start(t);
-      osc.stop(t + dur + 0.02);
-      osc2.stop(t + dur + 0.02);
+      // Signal-tower housing resonance contour (warm piezo dome without mobile harshness)
+      const domePeak = ctx.createBiquadFilter();
+      domePeak.type = 'peaking';
+      domePeak.frequency.setValueAtTime(3105, t);
+      domePeak.Q.setValueAtTime(3.0, t);
+      domePeak.gain.setValueAtTime(3.2, t);
+
+      const softLp = ctx.createBiquadFilter();
+      softLp.type = 'lowpass';
+      softLp.frequency.setValueAtTime(9800, t);
+      softLp.Q.setValueAtTime(0.7, t);
+
+      // Smooth envelope (soft 10 ms rise & 22 ms release to avoid clicks)
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.068, t + 0.011);
+      env.gain.setValueAtTime(0.064, t + dur - 0.024);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      // Master gate so stopBuzzer() silences immediately if Q0.7 drops or audio is muted
+      const gate = ctx.createGain();
+      gate.gain.setValueAtTime(1.0, t);
+      this.activeBuzzerGain = gate;
+
+      // Subtle factory-hall early reflections for realistic overhead signal-tower ambience
+      const echo1 = ctx.createDelay(0.15);
+      echo1.delayTime.setValueAtTime(0.042, t);
+      const echo1Filter = ctx.createBiquadFilter();
+      echo1Filter.type = 'lowpass';
+      echo1Filter.frequency.setValueAtTime(3800, t);
+      const echo1Gain = ctx.createGain();
+      echo1Gain.gain.setValueAtTime(0.18, t);
+
+      const echo2 = ctx.createDelay(0.15);
+      echo2.delayTime.setValueAtTime(0.095, t);
+      const echo2Gain = ctx.createGain();
+      echo2Gain.gain.setValueAtTime(0.075, t);
+
+      oscMain.connect(mainMix);
+      oscShimmer.connect(shimmerMix);
+      oscHarm3.connect(harm3Mix);
+      mainMix.connect(domePeak);
+      shimmerMix.connect(domePeak);
+      harm3Mix.connect(domePeak);
+
+      domePeak.connect(softLp);
+      softLp.connect(env);
+      env.connect(gate);
+
+      // Dry path
+      gate.connect(ctx.destination);
+
+      // Subtle room/tower reflection tails
+      gate.connect(echo1);
+      echo1.connect(echo1Filter);
+      echo1Filter.connect(echo1Gain);
+      echo1Gain.connect(ctx.destination);
+
+      echo1Filter.connect(echo2);
+      echo2.connect(echo2Gain);
+      echo2Gain.connect(ctx.destination);
+
+      const stopAt = t + dur + 0.14;
+      oscMain.start(t);
+      oscShimmer.start(t);
+      oscHarm3.start(t);
+      oscMain.stop(stopAt);
+      oscShimmer.stop(stopAt);
+      oscHarm3.stop(stopAt);
     } catch {
       // No-op
     }
@@ -431,13 +495,14 @@ class IndustrialAudioEngine {
     if (shouldPlay && !this.buzzerActive) {
       this.buzzerActive = true;
       this.playBuzzerPulse();
+      // Exact 1000 ms cycle: 500 ms ON / 500 ms OFF (3 crisp pulses per 3s T2_BELL)
       this.buzzerTimer = window.setInterval(() => {
         if (!this.enabled || !this.buzzerActive) {
           this.stopBuzzer();
           return;
         }
         this.playBuzzerPulse();
-      }, 480);
+      }, 1000);
     } else if (!shouldPlay && this.buzzerActive) {
       this.stopBuzzer();
     }
@@ -449,6 +514,16 @@ class IndustrialAudioEngine {
       window.clearInterval(this.buzzerTimer);
       this.buzzerTimer = null;
     }
+    try {
+      if (this.ctx && this.activeBuzzerGain) {
+        const now = this.ctx.currentTime;
+        this.activeBuzzerGain.gain.cancelScheduledValues(now);
+        this.activeBuzzerGain.gain.setTargetAtTime(0.0001, now, 0.015);
+      }
+    } catch {
+      // No-op
+    }
+    this.activeBuzzerGain = null;
   }
 }
 
