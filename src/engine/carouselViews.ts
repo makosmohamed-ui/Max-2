@@ -430,9 +430,9 @@ function tvScr(s: SimState, d: DerivedState): string {
       T(487, 55, '⚠ NO LAN LINK', 10, 'k l');
   }
   [
-    ['Target', s.tgt],
-    ['Actul', s.count],
-    ['Diffrence', s.count - s.tgt],
+    ['Target', linked ? s.tgt : '---'],
+    ['Actul', linked ? s.count : '---'],
+    ['Diffrence', linked ? s.count - s.tgt : '---'],
   ].forEach((a, i) => {
     const x = 245 + i * 75;
     o +=
@@ -512,8 +512,8 @@ function tvScr(s: SimState, d: DerivedState): string {
 }
 
 function hmiScr(s: SimState, d: DerivedState): string {
-  // Show the real anti-glare black glass from the Siemens KTP photo when 24V power is off
-  if (!d.v) return '';
+  // Show the real anti-glare black glass from the Siemens KTP photo when 24V power is off or cut
+  if (!d.v || s.cut?.[1032] || s.cut?.[1033]) return '';
   const sc = s.hs || 'home';
 
   // Unique defs for realistic LCD backdrop, glossy red power icon, and blue circle icon
@@ -572,8 +572,8 @@ function hmiScr(s: SimState, d: DerivedState): string {
     defs +
     R(113, 368, 234, 130, 'url(#hmiLcdBg)', 'stroke="#334155" stroke-width=".9"', 1);
 
-  // Show discreet NO PLC badge only when Profinet link is actually down
-  const linkBad = !d.hmiLink || !d.plcLink;
+  // Show discreet NO PLC badge only when Profinet link or PLC power is actually down
+  const linkBad = !d.hmiLink || !d.plcLink || !d.plcPow;
   if (linkBad) {
     o +=
       R(276, 372, 43, 13, '#f59e0b', 'stroke="#92400e" stroke-width=".6"', 1.5) +
@@ -647,11 +647,11 @@ function hmiScr(s: SimState, d: DerivedState): string {
       logoHome +
       homeGhost +
       R(170, 377, 152, 114, '#aebfdf', 'stroke="#94a9ce" stroke-width=".7"', 3) +
-      part(s, 'kpT', fieldBox(190, 386, 62, 23, s.tgt, true, 10.5), 'اكتب التارجت') +
+      part(s, 'kpT', fieldBox(190, 386, 62, 23, linkBad ? '####' : s.tgt, !linkBad, 10.5), 'اكتب التارجت') +
       `<text x="262" y="401.5" style="font:700 10.5px Arial,sans-serif;fill:#475569;text-anchor:start;direction:ltr">Target</text>` +
-      fieldBox(190, 422, 62, 23, s.count, false, 10.5) +
+      fieldBox(190, 422, 62, 23, linkBad ? '####' : s.count, false, 10.5) +
       `<text x="262" y="437.5" style="font:700 10.5px Arial,sans-serif;fill:#475569;text-anchor:start;direction:ltr">Actul</text>` +
-      fieldBox(190, 458, 62, 23, s.count - s.tgt, false, 10.5) +
+      fieldBox(190, 458, 62, 23, linkBad ? '####' : s.count - s.tgt, false, 10.5) +
       `<text x="262" y="473.5" style="font:700 10.5px Arial,sans-serif;fill:#475569;text-anchor:start;direction:ltr">Diffrence</text>`;
   }
 
@@ -664,15 +664,17 @@ function hmiScr(s: SimState, d: DerivedState): string {
       // Full-width periwinkle-blue horizontal strip
       R(115, 412, 229, 39, '#aebfdf', 'stroke="#7e94bc" stroke-width=".7"', 2) +
       `<text x="119" y="435" style="font:600 8.8px Arial,sans-serif;fill:#2b3644;text-anchor:start;direction:ltr">Task time</text>` +
-      part(s, 'kpS', fieldBox(162, 422, 64, 19, taskTimeStr, true, 8.2), 'اكتب الزمن') +
+      part(s, 'kpS', fieldBox(162, 422, 64, 19, linkBad ? '####' : taskTimeStr, !linkBad, 8.2), 'اكتب الزمن') +
       `<text x="234" y="435" style="font:600 8.8px Arial,sans-serif;fill:#2b3644;text-anchor:start;direction:ltr">Target</text>` +
-      part(s, 'kpT', fieldBox(267, 422, 64, 19, s.tgt, false, 9.2), 'اكتب التارجت') +
+      part(s, 'kpT', fieldBox(267, 422, 64, 19, linkBad ? '####' : s.tgt, false, 9.2), 'اكتب التارجت') +
       // Classic wide emerald-teal Reset Target button
       part(
         s,
         'hr',
-        R(124, 466, 200, 19, '#1f8e6c', 'stroke="#166a50" stroke-width=".7"', 1) +
-          `<text x="224" y="479" style="font:700 9.5px Arial,sans-serif;fill:#111827;text-anchor:middle;direction:ltr">Reset Target</text>`,
+        `<g opacity="${linkBad ? '0.52' : '1'}">` +
+          R(124, 466, 200, 19, '#1f8e6c', 'stroke="#166a50" stroke-width=".7"', 1) +
+          `<text x="224" y="479" style="font:700 9.5px Arial,sans-serif;fill:#111827;text-anchor:middle;direction:ltr">Reset Target</text>` +
+          `</g>`,
         'ريست',
       );
   }

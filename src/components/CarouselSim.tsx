@@ -927,6 +927,29 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           pulled ? 'حبل اليمين: مشدود (فصل سلسلة الأمان 11–13)' : 'حبل اليمين: تم الإرجاع (Reset)',
           pulled,
         );
+      } else if (
+        k === 'kpT' ||
+        k === 'kpS' ||
+        k === 'gu' ||
+        k === 'gd' ||
+        k === 'hu' ||
+        k === 'hd' ||
+        k === 'hr' ||
+        (k === 'ke' && cur.kp && cur.kp.t !== 'pw')
+      ) {
+        const dCur = derive(cur);
+        const hmiPowCur = dCur.v && !cur.cut[1032] && !cur.cut[1033];
+        const hmiPlcCur = hmiPowCur && dCur.hmiLink && dCur.plcLink && dCur.plcPow;
+        if (hmiPowCur && !hmiPlcCur) {
+          const reason = cur.panel.eth3Out
+            ? 'كابل نتورك الشاشة (PROFINET) مفصول'
+            : cur.panel.eth2Out
+              ? 'كابل نتورك الـ PLC مفصول'
+              : !dCur.swPow
+                ? 'السويتش SW-1 طافي أو مفصول'
+                : 'الـ PLC فاصل كهرباء';
+          showToast(`فشل الاتصال بالـ PLC (${reason}) — التعديل مش هيوصل للـ PLC!`, true);
+        }
       }
 
       setSim((prev) => {
@@ -1007,60 +1030,68 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           }
         }
 
-        // HMI Navigation & Touch Keypad (no window.prompt!)
-        if (k === 'hh' || k === 'fk1') {
-          next.kp = null;
-          next.hs = 'home';
-          next.adm = false;
-          next.pwBad = false;
-        }
-        if (k === 'fk2') {
-          next.hs = 'spd';
-          next.kp = null;
-        }
-        if (k === 'kpS') next.kp = { t: 'spd', v: '' };
-        if (k === 'kpT') next.kp = { t: 'tgt', v: '' };
-        if (k === 'hL') next.kp = { t: 'pw', v: '' };
-
-        if (next.kp) {
-          if (/^kd[0-9.]$/.test(k) && next.kp.v.length < 6) {
-            next.kp = { ...next.kp, v: next.kp.v + k[2] };
-          } else if (k === 'kb') {
-            next.kp = { ...next.kp, v: next.kp.v.slice(0, -1) };
-          } else if (k === 'kx') {
+        // HMI Navigation & Touch Keypad (requires 24V HMI power; PLC-tag writes require live PROFINET link!)
+        const hmiPow = dPrev.v && !next.cut[1032] && !next.cut[1033];
+        const hmiPlcOnline = hmiPow && dPrev.hmiLink && dPrev.plcLink && dPrev.plcPow;
+        if (hmiPow) {
+          if (k === 'hh' || k === 'fk1') {
             next.kp = null;
-          } else if (k === 'ke') {
-            if (next.kp.t === 'pw') {
-              if (next.kp.v === ADMIN_PASSWORD) {
-                next.adm = true;
-                next.pwBad = false;
-              } else {
-                next.pwBad = true;
-              }
+            next.hs = 'home';
+            next.adm = false;
+            next.pwBad = false;
+          }
+          if (k === 'fk2') {
+            next.hs = 'spd';
+            next.kp = null;
+          }
+          if (k === 'kpS' && hmiPlcOnline) next.kp = { t: 'spd', v: '' };
+          if (k === 'kpT' && hmiPlcOnline) next.kp = { t: 'tgt', v: '' };
+          if (k === 'hL') next.kp = { t: 'pw', v: '' };
+
+          if (next.kp) {
+            if (/^kd[0-9.]$/.test(k) && next.kp.v.length < 6) {
+              next.kp = { ...next.kp, v: next.kp.v + k[2] };
+            } else if (k === 'kb') {
+              next.kp = { ...next.kp, v: next.kp.v.slice(0, -1) };
+            } else if (k === 'kx') {
               next.kp = null;
-            } else {
-              const num = parseFloat(next.kp.v);
-              if (!Number.isNaN(num)) {
-                if (next.kp.t === 'tgt') {
-                  next.tgt = Math.max(0, Math.round(num));
+            } else if (k === 'ke') {
+              if (next.kp.t === 'pw') {
+                if (next.kp.v === ADMIN_PASSWORD) {
+                  next.adm = true;
+                  next.pwBad = false;
                 } else {
-                  next.spd = speedFromTaskTime(num);
+                  next.pwBad = true;
                 }
+                next.kp = null;
+              } else {
+                if (hmiPlcOnline) {
+                  const num = parseFloat(next.kp.v);
+                  if (!Number.isNaN(num)) {
+                    if (next.kp.t === 'tgt') {
+                      next.tgt = Math.max(0, Math.round(num));
+                    } else {
+                      next.spd = speedFromTaskTime(num);
+                    }
+                  }
+                }
+                next.kp = null;
               }
-              next.kp = null;
             }
           }
-        }
 
-        if (k === 'hS') next.hs = 'set';
-        if (k === 'hT') next.hs = 'tgt';
-        if (k === 'hu') next.spd = Math.min(100, next.spd + 1);
-        if (k === 'hd') next.spd = Math.max(10, next.spd - 1);
-        if (k === 'gu') next.tgt += 1;
-        if (k === 'gd') next.tgt = Math.max(0, next.tgt - 1);
-        if (k === 'hr') {
-          next.count = 0;
-          next.stt = Array(16).fill(0);
+          if (k === 'hS') next.hs = 'set';
+          if (k === 'hT') next.hs = 'tgt';
+          if (hmiPlcOnline) {
+            if (k === 'hu') next.spd = Math.min(100, next.spd + 1);
+            if (k === 'hd') next.spd = Math.max(10, next.spd - 1);
+            if (k === 'gu') next.tgt += 1;
+            if (k === 'gd') next.tgt = Math.max(0, next.tgt - 1);
+            if (k === 'hr') {
+              next.count = 0;
+              next.stt = Array(16).fill(0);
+            }
+          }
         }
 
         if (/^(io|ii|im|iok|ihand|up|dn)$/.test(k)) {

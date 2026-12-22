@@ -689,6 +689,6 @@ export const isCuttableWire = (w: PanelWire): boolean =>
       /^I[23]\.\d$/.test(w.label) ||
       /plc\.(L\+|M|1M|[12]L|SM_[1-4]M)/.test(`${w.a} ${w.b}`) ||
       /r[1-4]\.(A2|11)|k1\.(A2|L2)|sk\.N/.test(`${w.a} ${w.b}`) ||
-      (w.label === '024' && w.b === 'tower') ||
-      (w.label === '+24' && (w.b === 'therm' || w.b === 'cnt' || w.b === 'stL' || w.b === 'esR')),
+      (w.label === '024' && (w.b === 'tower' || w.b === 'door')) ||
+      (w.label === '+24' && (w.b === 'therm' || w.b === 'cnt' || w.b === 'stL' || w.b === 'esR' || w.b === 'door')),
   );

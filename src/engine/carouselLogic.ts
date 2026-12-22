@@ -404,9 +404,10 @@ export function derive(s: SimState): DerivedState {
     !p.plugOut &&
     !p.c13Out;
   const pcPow = adpPow && !p.adpDcOut && !p.pcOff;
+  const hmiPow = v && !isCutBetween(s, 'x1.+24#4', 'door') && !isCutBetween(s, 'x1.024#2', 'door');
   const pcLink = swPow && pcPow && !p.eth1Out;
   const plcLink = swPow && plcPow && !p.eth2Out;
-  const hmiLink = swPow && v && !p.eth3Out;
+  const hmiLink = swPow && hmiPow && !p.eth3Out;
 
   return {
     hs,
