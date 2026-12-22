@@ -346,6 +346,65 @@ function onTrack(u: number): [number, number, number] {
   return [cx + r * Math.cos(t), top + r * Math.sin(t), (t * 180) / Math.PI];
 }
 
+export interface LineAnimNodes {
+  belt: SVGPathElement | null;
+  chainDash: SVGPathElement | null;
+  spkSm: SVGGElement[];
+  spkCoax: SVGGElement | null;
+  bigTop: SVGGElement | null;
+  bigBot: SVGGElement | null;
+  carts: Array<SVGGElement | null>;
+}
+
+export function collectLineAnimNodes(svgEl: SVGSVGElement): LineAnimNodes {
+  const carts: Array<SVGGElement | null> = Array(12).fill(null);
+  for (let i = 0; i < 12; i++) {
+    carts[i] = svgEl.querySelector<SVGGElement>(`[data-anim="cart-${i}"]`);
+  }
+  return {
+    belt: svgEl.querySelector<SVGPathElement>('[data-anim="belt"]'),
+    chainDash: svgEl.querySelector<SVGPathElement>('[data-anim="chain-dash"]'),
+    spkSm: Array.from(svgEl.querySelectorAll<SVGGElement>('[data-anim="spk-sm"]')),
+    spkCoax: svgEl.querySelector<SVGGElement>('[data-anim="spk-coax"]'),
+    bigTop: svgEl.querySelector<SVGGElement>('[data-anim="big-top"]'),
+    bigBot: svgEl.querySelector<SVGGElement>('[data-anim="big-bot"]'),
+    carts,
+  };
+}
+
+export function applyLineMotionNodes(nodes: LineAnimNodes | null, pos: number, mot: number): void {
+  if (!nodes) return;
+  if (nodes.belt) {
+    nodes.belt.setAttribute('stroke-dashoffset', (((-pos * 2180) % 18)).toFixed(2));
+  }
+  const smRot = ((mot * (14 / 12)) % 360).toFixed(2);
+  for (let i = 0; i < nodes.spkSm.length; i++) {
+    nodes.spkSm[i].setAttribute('transform', `rotate(${smRot} 450 755)`);
+  }
+  const rotMot = (mot % 360).toFixed(2);
+  if (nodes.spkCoax) {
+    nodes.spkCoax.setAttribute('transform', `rotate(${rotMot} ${TR.cx} ${TR.top})`);
+  }
+  if (nodes.chainDash) {
+    nodes.chainDash.setAttribute(
+      'stroke-dashoffset',
+      ((-((mot * Math.PI) / 180) * 21) % 8.3).toFixed(2),
+    );
+  }
+  if (nodes.bigTop) {
+    nodes.bigTop.setAttribute('transform', `rotate(${rotMot} ${TR.cx} ${TR.top})`);
+  }
+  if (nodes.bigBot) {
+    nodes.bigBot.setAttribute('transform', `rotate(${rotMot} ${TR.cx} ${TR.bot})`);
+  }
+  for (let i = 0; i < 12; i++) {
+    const cart = nodes.carts[i];
+    if (!cart) continue;
+    const [x, y, ang] = onTrack(pos + i / 12);
+    cart.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})`);
+  }
+}
+
 function ropeSw(
   s: SimState,
   k: string,
@@ -1122,7 +1181,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         s,
         'chain',
         `<path d="${path}" fill="none" stroke="#334155" stroke-width="34"/>` +
-          `<path d="${path}" fill="none" stroke="#cbd5e1" stroke-width="10" stroke-dasharray="12 6" stroke-dashoffset="${(-s.pos * 2180) % 18}"/>`,
+          `<path data-anim="belt" d="${path}" fill="none" stroke="#cbd5e1" stroke-width="10" stroke-dasharray="12 6" stroke-dashoffset="${((-s.pos * 2180) % 18).toFixed(2)}"/>`,
         'الجنزير',
       );
 
@@ -1153,7 +1212,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
           return C(hx, hy, 9.2, '#0f172a', 'stroke="#475569" stroke-width="1.5"');
         }).join('');
         return (
-          `<g transform="rotate(${rotDeg} ${TR.cx} ${cy})">` +
+          `<g data-anim="${cy === TR.top ? 'big-top' : 'big-bot'}" transform="rotate(${rotDeg} ${TR.cx} ${cy})">` +
           teeth +
           C(TR.cx, cy, 94, 'url(#metal)', 'stroke="#475569" stroke-width="2"') +
           C(TR.cx, cy, 82, 'none', 'stroke="#64748b" stroke-width="1.4" opacity=".55"') +
@@ -1185,18 +1244,18 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         TX(mx, my + 47.5, '1M5', 6.3, '#0f172a') +
         `<path d="M${mx - 24} ${my + 100}V${my + 106}Q${mx - 24} ${my + 117} ${mx} ${my + 117}Q${mx + 24} ${my + 117} ${mx + 24} ${my + 106}V${my + 100}Z" fill="url(#motorBlue)" stroke="#172554" stroke-width="1.5"/>` +
         `<path d="M${mx - 13} ${my + 109}H${mx + 13}M${mx - 9} ${my + 113}H${mx + 9}" stroke="#1e3a8a" stroke-width="1.5" stroke-linecap="round"/>` +
-        `<g transform="rotate(${(s.mot * (14 / 12)) % 360} ${mx} ${my})">` +
+        `<g data-anim="spk-sm" transform="rotate(${(s.mot * (14 / 12)) % 360} ${mx} ${my})">` +
         smallSpkTeeth +
         C(mx, my, 15, '#64748b', 'stroke="#334155" stroke-width="1.3"') +
         `</g>` +
-        `<g transform="rotate(${s.mot % 360} ${TR.cx} ${TR.top})">` +
+        `<g data-anim="spk-coax" transform="rotate(${s.mot % 360} ${TR.cx} ${TR.top})">` +
         coaxSpkTeeth +
         C(TR.cx, TR.top, 20, '#64748b', 'stroke="#334155" stroke-width="1.4"') +
         `</g>` +
         `<path d="${chainLoop}" fill="none" stroke="#0f172a" stroke-width="6.5" stroke-linejoin="round"/>` +
         `<path d="${chainLoop}" fill="none" stroke="#64748b" stroke-width="4.4" stroke-linejoin="round"/>` +
-        `<path d="${chainLoop}" fill="none" stroke="#f1f5f9" stroke-width="2.8" stroke-dasharray="4.5 3.8" stroke-dashoffset="${((-((s.mot * Math.PI) / 180) * 21) % 8.3).toFixed(2)}" stroke-linejoin="round"/>` +
-        `<g transform="rotate(${(s.mot * (14 / 12)) % 360} ${mx} ${my})">` +
+        `<path data-anim="chain-dash" d="${chainLoop}" fill="none" stroke="#f1f5f9" stroke-width="2.8" stroke-dasharray="4.5 3.8" stroke-dashoffset="${((-((s.mot * Math.PI) / 180) * 21) % 8.3).toFixed(2)}" stroke-linejoin="round"/>` +
+        `<g data-anim="spk-sm" transform="rotate(${(s.mot * (14 / 12)) % 360} ${mx} ${my})">` +
         C(mx, my, 12.5, 'url(#metal)', 'stroke="#334155" stroke-width="1.4"') +
         C(mx, my, 6, '#94a3b8', 'stroke="#1e293b" stroke-width="1.1"') +
         R(mx - 1.4, my - 7, 2.8, 3.4, '#0f172a', '', 0.6) +
@@ -1231,7 +1290,7 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
         o += part(
           s,
           'cart',
-          `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})">` +
+          `<g data-anim="cart-${i}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})">` +
             // Wide rectangular pallet board (80x136) extending noticeably outside the tight r=105 curves
             R(-40, -68, 80, 136, 'url(#plastic)', 'stroke="#475569" stroke-width="2"', 8) +
             R(-34, -61, 68, 122, 'none', 'stroke="#94a3b8" stroke-width="1" opacity=".6"', 5) +

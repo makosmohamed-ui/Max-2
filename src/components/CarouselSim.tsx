@@ -1,12 +1,11 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Eye,
   Gauge,
   Home,
   Info,
   Layers,
   Maximize2,
+  MessageSquareText,
   PanelRightOpen,
   Pause,
   Play,
@@ -18,6 +17,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import type {
+  AdvisorFocusTarget,
+  AdvisorSimFault,
+  AdvisorSimSnapshot,
+} from '../types/faultAdvisor';
 import type { FaultCode, InfoMeta, RelayKey, SimState, SimViewId } from '../types/sim';
 import {
   ADMIN_PASSWORD,
@@ -28,12 +32,20 @@ import {
   ivKey,
   ivStep,
   limHit,
+  loadOpen,
   meta,
   speedFromTaskTime,
   stPlcSig,
   wireCutSummary,
 } from '../engine/carouselLogic';
-import { SIM_SVG_DEFS, SIM_TABS, SIM_VIEWS } from '../engine/carouselViews';
+import {
+  applyLineMotionNodes,
+  collectLineAnimNodes,
+  type LineAnimNodes,
+  SIM_SVG_DEFS,
+  SIM_TABS,
+  SIM_VIEWS,
+} from '../engine/carouselViews';
 import { industrialAudio } from '../engine/industrialAudio';
 import { ContactorReferenceModal } from './ContactorReferenceModal';
 import { FuseReferenceModal } from './FuseReferenceModal';
@@ -49,6 +61,9 @@ import { RelayLiveCard } from './RelayLiveCard';
 import { RelayReferenceModal } from './RelayReferenceModal';
 const S71200Modal = lazy(() =>
   import('./S71200Modal').then((m) => ({ default: m.S71200Modal })),
+);
+const FaultAdvisorModal = lazy(() =>
+  import('./FaultAdvisorModal').then((m) => ({ default: m.FaultAdvisorModal })),
 );
 
 interface CarouselSimProps {
@@ -83,10 +98,10 @@ function computeStageMetrics(sw: number, sh: number): StageMetrics {
   if (sw <= 0 || sh <= 0) {
     return { sw: 0, sh: 0, ox: 0, oy: 0, padX: 0, padY: 0 };
   }
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const isMobile = sw <= 768 || (typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
-  const targetOverscan = isMobile ? 0.26 : 0.34;
-  const maxTexPx = isMobile ? 2560 : 3200;
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 2 : 2.5);
+  const targetOverscan = isMobile ? 0.22 : 0.3;
+  const maxTexPx = isMobile ? 1920 : 2560;
   const maxOx = Math.max(0.12, (maxTexPx / dpr / sw - 1) / 2);
   const maxOy = Math.max(0.12, (maxTexPx / dpr / sh - 1) / 2);
   const ox = Math.min(targetOverscan, maxOx);
@@ -234,6 +249,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   const [motorModalTab, setMotorModalTab] = useState<MotorModalTab>('wiring');
   const [showPullBook, setShowPullBook] = useState(false);
   const [showHmiBook, setShowHmiBook] = useState(false);
+  const [showFaultAdvisor, setShowFaultAdvisor] = useState(false);
+  const [faultAdvisorLoaded, setFaultAdvisorLoaded] = useState(false);
+  const [advisorHighlight, setAdvisorHighlight] = useState<{
+    view: SimViewId;
+    box: [number, number, number, number];
+  } | null>(null);
   const [panelToast, setPanelToast] = useState<{ msg: string; warn?: boolean } | null>(null);
   const [soundOn, setSoundOn] = useState<boolean>(() => {
     try {
@@ -244,6 +265,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     }
   });
   const toastTimerRef = useRef<number | null>(null);
+  const advisorHlTimerRef = useRef<number | null>(null);
   const prevAudioRef = useRef<{
     k: boolean;
     main: boolean;
@@ -261,6 +283,14 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   const overlaySvgRef = useRef<SVGSVGElement | null>(null);
   const flowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const flowBucketsRef = useRef<FlowBucket[]>([]);
+  const lineNodesRef = useRef<LineAnimNodes | null>(null);
+  const motionAnchorRef = useRef<{ pos: number; mot: number; at: number; hz: number; moving: boolean }>({
+    pos: 0,
+    mot: 0,
+    at: 0,
+    hz: 0,
+    moving: false,
+  });
   const flowClockRef = useRef<{ elapsedMs: number; lastNow: number; rafId: number | null }>({
     elapsedMs: 0,
     lastNow: 0,
@@ -527,6 +557,268 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     [clearPendingTap, fitView],
   );
 
+  useEffect(
+    () => () => {
+      if (advisorHlTimerRef.current) window.clearTimeout(advisorHlTimerRef.current);
+    },
+    [],
+  );
+
+  const resolveAdvisorBox = useCallback(
+    (view: SimViewId, part: string): [number, number, number, number] | null => {
+      const base = SIM_VIEWS[view].box(part);
+      if (base && (base[2] > 0 || base[3] > 0)) return base;
+      if (view === 'panel') {
+        const extraPanel: Record<string, [number, number, number, number]> = {
+          k1: [220, 436, 102, 140],
+          r1: [484, 435, 26, 140],
+          r2: [509, 435, 26, 140],
+          r3: [534, 435, 26, 140],
+          r4: [559, 435, 26, 140],
+          x1: [82, 165, 920, 125],
+          sw: [754, 968, 125, 185],
+          pc: [38, 940, 390, 210],
+          sk: [628, 982, 95, 110],
+          adp: [452, 1118, 160, 105],
+        };
+        return extraPanel[part] ?? null;
+      }
+      if (view === 'door' && part === 'hmi') {
+        return [60, 315, 340, 252];
+      }
+      return null;
+    },
+    [],
+  );
+
+  const getAdvisorSnapshot = useCallback((): AdvisorSimSnapshot => {
+    const s = simRef.current;
+    const d = derivedRef.current;
+    const activeDiag = diag(s, d)[1];
+    return {
+      view: s.view,
+      main: d.main,
+      f1: d.f1,
+      f2: d.f2,
+      psuOk: d.psu,
+      psuVolts: s.panel.psuVolts,
+      plcPow: d.plcPow,
+      plcRun: d.plcRun,
+      plcFault: d.plcFault,
+      chainOk: d.chainOk,
+      k1On: d.k,
+      doorEs: s.es,
+      ropeLeft: s.liml,
+      ropeRight: s.limr,
+      motorHot: s.hot,
+      invPowered: d.inv,
+      invOk: d.invok,
+      invHz: s.iv.hz,
+      invHand: s.iv.hand,
+      invP0700: s.iv.P.P0700,
+      invP1000: s.iv.P.P1000,
+      motorMoving: d.move,
+      motorPhaseCut: loadOpen(s),
+      aqVolts: d.aqVolts,
+      redLamp: d.red,
+      grnLamp: d.grn,
+      yelLamp: d.yel,
+      bellOn: d.bell,
+      r1: d.r1,
+      r2: d.r2,
+      r3: d.r3,
+      r4: d.r4,
+      hmiLink: d.hmiLink,
+      plcLink: d.plcLink,
+      pcLink: d.pcLink,
+      swPow: d.swPow,
+      pcPow: d.pcPow,
+      activeFault: s.f,
+      activeDiag,
+      ins: [...d.ins],
+      qs: [...d.qs],
+      cutWiresCount: Object.values(s.cut).filter(Boolean).length,
+    };
+  }, []);
+
+  const handleAdvisorFocus = useCallback(
+    (target: AdvisorFocusTarget) => {
+      setShowFaultAdvisor(false);
+      clearPendingTap();
+      cancelGpuTransform();
+      setSim((prev) => ({ ...prev, view: target.view, selectedWire: null }));
+
+      const box = resolveAdvisorBox(target.view, target.part);
+      if (box) {
+        const padX = Math.max(120, box[2] * 1.15);
+        const padY = Math.max(110, box[3] * 1.15);
+        const viewDef = SIM_VIEWS[target.view];
+        const maxW = target.view === 'panel' && !simRef.current.showDoorBack ? 1100 : viewDef.w;
+        const nextW = Math.min(maxW, box[2] + padX * 2);
+        const nextH = Math.min(viewDef.h, box[3] + padY * 2);
+        const nextX = Math.max(0, Math.min(maxW - nextW, box[0] + box[2] / 2 - nextW / 2));
+        const nextY = Math.max(
+          target.view === 'panel' ? -90 : 0,
+          Math.min(viewDef.h - nextH, box[1] + box[3] / 2 - nextH / 2),
+        );
+        const nextCam: CamBox = { x: nextX, y: nextY, w: nextW, h: nextH };
+        camRef.current = nextCam;
+        setCam(nextCam);
+
+        setAdvisorHighlight({ view: target.view, box });
+        if (advisorHlTimerRef.current) window.clearTimeout(advisorHlTimerRef.current);
+        advisorHlTimerRef.current = window.setTimeout(() => setAdvisorHighlight(null), 6000);
+      } else {
+        fitView(target.view);
+        setAdvisorHighlight(null);
+      }
+
+      if (target.label) {
+        showToast(`مكان الجزء: ${target.label}`, false);
+      }
+    },
+    [cancelGpuTransform, clearPendingTap, fitView, resolveAdvisorBox, showToast],
+  );
+
+  const handleAdvisorSimFault = useCallback(
+    (simFault: AdvisorSimFault) => {
+      setShowFaultAdvisor(false);
+      if (simFault.kind === 'fault') {
+        const code = simFault.code;
+        const targetView: SimViewId =
+          code === 'lim' || code === 'hot' || code === 'cnt'
+            ? 'line'
+            : code === 'ststop' || code === 'st24'
+              ? 'station'
+              : 'panel';
+        const dropsK1 =
+          code === 'k1latch' || code === 'lim' || code === 'psu' || code === 'f2';
+        setSim((prev) => ({
+          ...prev,
+          view: targetView,
+          main: true,
+          es: false,
+          liml: false,
+          limr: false,
+          hot: false,
+          f: code,
+          stFault: code === 'ststop' || code === 'st24' ? (simFault.stationIdx ?? 2) : undefined,
+          hidden: false,
+          req: !dropsK1,
+          k: dropsK1 ? false : true,
+        }));
+        fitView(targetView);
+        showToast(`تم تفعيل التجربة: ${simFault.label || 'عطل بالمحاكي'}`, true);
+        return;
+      }
+
+      switch (simFault.action) {
+        case 'door_es':
+          setSim((prev) => ({ ...prev, view: 'door', main: true, f: '', es: true, k: false, req: false, hidden: false }));
+          fitView('door');
+          showToast('تم ضغط زر طوارئ الباب للتجربة — راقب I0.0 واللمبة الحمراء', true);
+          break;
+        case 'rope_left':
+          setSim((prev) => ({ ...prev, view: 'line', main: true, f: '', es: false, liml: true, k: false, req: false, hidden: false }));
+          fitView('line');
+          showToast('تم سحب حبل الطوارئ الشمال للتجربة', true);
+          break;
+        case 'rope_right':
+          setSim((prev) => ({ ...prev, view: 'line', main: true, f: '', es: false, limr: true, k: false, req: false, hidden: false }));
+          fitView('line');
+          showToast('تم سحب حبل الطوارئ اليمين للتجربة', true);
+          break;
+        case 'hmi_eth_unplug':
+          setSim((prev) => ({
+            ...prev,
+            view: 'door',
+            main: true,
+            f: '',
+            panel: { ...prev.panel, psuOff: false, swOff: false, eth3Out: true },
+          }));
+          fitView('door');
+          showToast('تم فصل كابل إيثرنت شاشة KTP400 (ETH3) — راقب الشاشة', true);
+          break;
+        case 'motor_phase_cut':
+          setSim((prev) => ({
+            ...prev,
+            view: 'line',
+            main: true,
+            f: '',
+            es: false,
+            liml: false,
+            limr: false,
+            hot: false,
+            k: true,
+            req: true,
+            cut: { ...prev.cut, 1011: true },
+          }));
+          fitView('line');
+          showToast('تم قطع فازة U من كابل الموتور للتجربة — راقب السير والإنفرتر', true);
+          break;
+        case 'plc_stop':
+          setSim((prev) => ({
+            ...prev,
+            view: 'panel',
+            main: true,
+            f: '',
+            panel: { ...prev.panel, psuOff: false, plcStop: true },
+          }));
+          fitView('panel');
+          showToast('تم تحويل الـ PLC لوضع STOP للتجربة', true);
+          break;
+        case 'psu_off':
+          setSim((prev) => ({
+            ...prev,
+            view: 'panel',
+            main: true,
+            f: '',
+            panel: { ...prev.panel, psuOff: true },
+            k: false,
+            req: false,
+          }));
+          fitView('panel');
+          showToast('تم فصل خرج الباور سبلاي 24V للتجربة', true);
+          break;
+        case 'sw_off':
+          setSim((prev) => ({
+            ...prev,
+            view: 'panel',
+            main: true,
+            f: '',
+            panel: { ...prev.panel, psuOff: false, swOff: true },
+          }));
+          fitView('panel');
+          showToast('تم إطفاء سويتش الشبكة SW-1 للتجربة', true);
+          break;
+        case 'reset':
+          setSim((prev) => ({
+            ...prev,
+            f: '',
+            stFault: undefined,
+            hidden: false,
+            es: false,
+            liml: false,
+            limr: false,
+            hot: false,
+            cut: {},
+            panel: {
+              ...prev.panel,
+              f1Open: false,
+              f2Open: false,
+              psuOff: false,
+              plcStop: false,
+              swOff: false,
+              eth3Out: false,
+            },
+          }));
+          showToast('تم مسح الأعطال وإرجاع اللوحة للحالة الطبيعية', false);
+          break;
+      }
+    },
+    [fitView, showToast],
+  );
+
   // Simulation clock runs identically regardless of touch, pan, pinch, or wheel interaction
   useEffect(() => {
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
@@ -541,7 +833,14 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       const anyHelp = dCur.plcRun && (dCur.ins[3] || dCur.ins[6]);
       const anyBlink =
         dCur.plcRun &&
-        (dCur.ins[3] || dCur.ins[4] || dCur.ins[5] || dCur.ins[6] || dCur.ins[7] || dCur.ins[8]);
+        (!dCur.ins[0] ||
+          dCur.ins[1] ||
+          dCur.ins[3] ||
+          dCur.ins[4] ||
+          dCur.ins[5] ||
+          dCur.ins[6] ||
+          dCur.ins[7] ||
+          dCur.ins[8]);
       const anyStt =
         dCur.plcRun &&
         dCur.pcLink &&
@@ -609,16 +908,21 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
         ivStep(next, dt, d);
         const hzv = next.iv.hz;
-        if (dt && hzv > 0.3) {
-          // Exact angular lock to main track (r=105, LP=2179.73): prevents slip & reverse wagon-wheel strobe
-          next.mot += (dt * hzv * 2) / 2101.85;
-        }
         if (dt && d.move) {
+          // Exact angular lock to main track (r=105, LP=2179.73): motor, gear, chain, and trolleys stop together if any U/V/W phase is open
+          next.mot += (dt * hzv * 2) / 2101.85;
           // Network 5: CTU C1_PROD counts strictly on rising edge of %I0.2 while PLC is in RUN
           const i02Before = d.ins[2];
           next.pos += (dt * hzv * 2) / 2500000;
           if (d.plcRun && !i02Before && derive(next).ins[2]) next.count += 1;
         }
+        motionAnchorRef.current = {
+          pos: next.pos,
+          mot: next.mot,
+          at: performance.now(),
+          hz: hzv,
+          moving: d.move,
+        };
         return next;
       });
     }, clockStep);
@@ -1206,11 +1510,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       r2: derived.r2,
     };
     industrialAudio.setBuzzer(Boolean(derived.bell) && soundOn);
-    industrialAudio.setMotorHz(soundOn && !sim.paused ? sim.iv.hz : 0, sim.paused);
+    industrialAudio.setMotorHz(soundOn && !sim.paused && derived.move ? sim.iv.hz : 0, sim.paused);
   }, [
     derived.bell,
     derived.k,
     derived.main,
+    derived.move,
     derived.r1,
     derived.r2,
     sim.es,
@@ -1241,14 +1546,11 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   );
   const isLodOverview = activeOverscan.vis.w > 420;
 
-  // Structural signature excludes clock ticks (t) & non-visible micro-deltas so static 7,500+ node views never re-parse
+  // Structural signature excludes clock ticks (t) & continuous motion (mot/pos) — line view animates smoothly at 60 FPS via direct DOM
   const structKey = useMemo(() => {
-    const { t: _t, mot, pos, down: _down, paused: _paused, pr: _pr, start, bell, hlp, iv, stt, ...rest } = sim;
+    const { t: _t, mot: _mot, pos, down: _down, paused: _paused, pr: _pr, start, bell, hlp, iv, stt, ...rest } = sim;
     const { ot: _ot, hz, ...ivRest } = iv;
-    const motionPart =
-      sim.view === 'line'
-        ? `${mot.toFixed(3)}|${pos.toFixed(6)}`
-        : `${limHit(pos) ? 1 : 0}`;
+    const motionPart = limHit(pos) ? '1' : '0';
     return JSON.stringify({
       ...rest,
       iv: { ...ivRest, hz: Number(hz.toFixed(1)) },
@@ -1281,7 +1583,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     const m = stageMetricsRef.current;
     if (!canvas || m.sw <= 0 || m.sh <= 0) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, m.sw <= 768 ? 1.5 : 2);
     const targetW = Math.round(m.sw * dpr);
     const targetH = Math.round(m.sh * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -1356,14 +1658,27 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     ctx.globalAlpha = 1;
   }, []);
 
+  const stepLineMotionDom = useCallback((now: number) => {
+    const nodes = lineNodesRef.current;
+    if (!nodes || simRef.current.view !== 'line') return;
+    const a = motionAnchorRef.current;
+    const extraDt =
+      a.moving && !simRef.current.paused ? Math.min(260, Math.max(0, now - a.at)) : 0;
+    const visPos = a.pos + (extraDt * a.hz * 2) / 2500000;
+    const visMot = a.mot + (extraDt * a.hz * 2) / 2101.85;
+    applyLineMotionNodes(nodes, visPos, visMot);
+  }, []);
+
   const syncFlowLoop = useCallback(() => {
     const clk = flowClockRef.current;
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasFlows = flowBucketsRef.current.length > 0;
+    const hasLineAnim = simRef.current.view === 'line' && motionAnchorRef.current.moving;
     const shouldRun =
-      flowBucketsRef.current.length > 0 &&
+      (hasFlows || hasLineAnim) &&
       !simRef.current.paused &&
       !document.hidden &&
       !reduced;
@@ -1375,14 +1690,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       }
       clk.lastNow = 0;
       drawFlowFrame(false);
+      stepLineMotionDom(performance.now());
       return;
     }
 
     if (clk.rafId !== null) return;
     clk.lastNow = performance.now();
     const tick = () => {
+      const stillFlows = flowBucketsRef.current.length > 0;
+      const stillLine = simRef.current.view === 'line' && motionAnchorRef.current.moving;
       if (
-        flowBucketsRef.current.length === 0 ||
+        (!stillFlows && !stillLine) ||
         simRef.current.paused ||
         document.hidden
       ) {
@@ -1390,11 +1708,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         clk.lastNow = 0;
         return;
       }
-      drawFlowFrame(true);
+      if (stillFlows) drawFlowFrame(true);
+      if (stillLine) stepLineMotionDom(performance.now());
       clk.rafId = window.requestAnimationFrame(tick);
     };
     clk.rafId = window.requestAnimationFrame(tick);
-  }, [drawFlowFrame]);
+  }, [drawFlowFrame, stepLineMotionDom]);
 
   drawFlowFrameRef.current = drawFlowFrame;
   syncFlowLoopRef.current = syncFlowLoop;
@@ -1412,10 +1731,25 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     };
   }, []);
 
+  useEffect(() => {
+    motionAnchorRef.current = {
+      pos: sim.pos,
+      mot: sim.mot,
+      at: performance.now(),
+      hz: sim.iv.hz,
+      moving: derived.move,
+    };
+    syncFlowLoopRef.current();
+  }, [derived.move, sim.paused, sim.view, sim.iv.hz, sim.pos, sim.mot]);
+
   useLayoutEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
     patchSvg(svgEl, svgContent);
+    lineNodesRef.current = simRef.current.view === 'line' ? collectLineAnimNodes(svgEl) : null;
+    if (lineNodesRef.current) {
+      stepLineMotionDom(performance.now());
+    }
 
     // Batch all energized wire paths into 2-4 GPU-accelerated Path2D buckets (zero animation resets on updates)
     const srcFlows = svgEl.querySelectorAll<SVGPathElement>('[data-flow]');
@@ -1560,33 +1894,14 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         <button
           type="button"
           onClick={() => {
-            const pool: FaultCode[] = ['psu', 'f1', 'f2', 'rel', 'inv', 'lim', 'k1latch', 'hot', 'cnt', 'r3', 'ststop', 'st24'];
-            const picked = pool[Math.floor(Math.random() * pool.length)];
-            setSim((prev) => ({
-              ...prev,
-              f: picked,
-              stFault: picked === 'ststop' || picked === 'st24' ? Math.floor(Math.random() * 16) : undefined,
-              hidden: true,
-              req: false,
-              k: false,
-            }));
+            setFaultAdvisorLoaded(true);
+            setShowFaultAdvisor(true);
           }}
-          className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e59a4b]/40 bg-[#e59a4b]/10 px-3 text-xs font-bold text-[#f0aa60] transition hover:border-[#e59a4b]/70 hover:bg-[#e59a4b]/20 sm:text-sm"
+          className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e59a4b]/45 bg-[#e59a4b]/12 px-3 text-xs font-bold text-[#f3ba78] transition hover:border-[#e59a4b]/75 hover:bg-[#e59a4b]/22 active:scale-[0.98] sm:text-sm"
         >
-          <AlertTriangle className="h-3.5 w-3.5" />
-          <span>اعرف العطل</span>
+          <MessageSquareText className="h-3.5 w-3.5" />
+          <span>اسأل عن العطل</span>
         </button>
-
-        {isSecretFault && (
-          <button
-            type="button"
-            onClick={() => setSim((prev) => ({ ...prev, hidden: false }))}
-            className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-rose-500/50 bg-rose-500/15 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>اكشف</span>
-          </button>
-        )}
 
         <button
           type="button"
@@ -1667,7 +1982,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         )}
 
         {sim.view === 'panel' && sim.panel.psuAdjOpen && (
-          <div className="absolute right-3 top-9 z-30 flex items-center gap-3 rounded-xl border border-amber-400/70 bg-[#101829]/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
+          <div className="absolute right-3 top-9 z-30 flex items-center gap-3 rounded-xl border border-amber-400/70 bg-[#101829]/98 px-3 py-2 text-xs shadow-xl">
             <div className="flex flex-col">
               <span className="font-bold text-amber-300" dir="ltr">
                 +V ADJ · {sim.panel.psuVolts.toFixed(1)}V DC
@@ -1991,6 +2306,20 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 pointerEvents="none"
               />
             )}
+            {advisorHighlight && advisorHighlight.view === sim.view && (
+              <rect
+                x={advisorHighlight.box[0] - 10}
+                y={advisorHighlight.box[1] - 10}
+                width={advisorHighlight.box[2] + 20}
+                height={advisorHighlight.box[3] + 20}
+                rx={14}
+                fill="rgba(56, 189, 248, 0.14)"
+                stroke="#38bdf8"
+                strokeWidth={4}
+                strokeDasharray="10 6"
+                pointerEvents="none"
+              />
+            )}
           </svg>
         </div>
         <canvas
@@ -2000,7 +2329,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         />
 
         {wireTrace && !sheetMeta && (
-          <div className="absolute bottom-14 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-slate-600/80 bg-[#0f172a]/95 px-3 py-2 text-xs shadow-2xl backdrop-blur">
+          <div className="absolute bottom-14 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-slate-600/80 bg-[#0f172a]/98 px-3 py-2 text-xs shadow-2xl">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 font-bold text-slate-100">
                 <span
@@ -2050,7 +2379,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         )}
 
         {/* Zoom Controls */}
-        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1 rounded-xl border border-white/[0.1] bg-[#0a0f18]/88 p-1 backdrop-blur-md">
+        <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1 rounded-xl border border-white/[0.1] bg-[#0a0f18]/94 p-1">
           <button
             type="button"
             onClick={() => zoom(0.75)}
@@ -2365,6 +2694,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       />
       <HmiReferenceModal open={showHmiBook} onClose={() => setShowHmiBook(false)} />
       <PlcReferenceModal open={showPlcRef} onClose={() => setShowPlcRef(false)} />
+      {faultAdvisorLoaded && (
+        <Suspense fallback={null}>
+          <FaultAdvisorModal
+            open={showFaultAdvisor}
+            onClose={() => setShowFaultAdvisor(false)}
+            getSnapshot={getAdvisorSnapshot}
+            onFocusPart={handleAdvisorFocus}
+            onSimulateFault={handleAdvisorSimFault}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

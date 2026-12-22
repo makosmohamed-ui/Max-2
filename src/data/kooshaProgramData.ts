@@ -141,13 +141,13 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
   const rail = d.plcRun;
   const pulse = Math.floor(s.t / 500) % 2 === 0;
   const motorHot = d.ins[1];
-  const emgPlc = d.ins[5] || d.ins[8];
-  const emgAny = emgPlc || s.es || d.lim;
-  const helpAny = d.hl || d.hr;
+  const k1Off = !d.ins[0];
+  const emgPlc = k1Off || motorHot || d.ins[5] || d.ins[8];
+  const helpAny = d.ins[3] || d.ins[6];
   const helpEtSec = Math.min(5, (s.hlp || 0) / 1000);
-  const runInhibit = motorHot || d.sl || d.sr || d.hs;
+  const runInhibit = motorHot || d.ins[4] || d.ins[7] || d.hs;
   const diff = s.count - s.tgt;
-  const yelWarn = d.help || d.sl || d.sr || d.hs;
+  const yelWarn = d.ins[3] || d.ins[6] || d.ins[4] || d.ins[7];
   const bellEtSec = s.bell > 0 ? Math.max(0, (3000 - s.bell) / 1000) : 0;
 
   const leftActiveStations: number[] = [];
@@ -166,9 +166,11 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
   const r1_p1 = rail;
   const r1_out = d.qs[0];
 
-  // Rung 002: Emergency Aggregate M10.0 (I0.5 Left OR I1.0 Right)
-  const r2_b0 = rail && d.ins[5];
-  const r2_b1 = rail && d.ins[8];
+  // Rung 002: Emergency / Fault Aggregate M10.0 (NOT I0.0 OR I0.1 OR I0.5 OR I1.0)
+  const r2_b0 = rail && k1Off;
+  const r2_b1 = rail && motorHot;
+  const r2_b2 = rail && d.ins[5];
+  const r2_b3 = rail && d.ins[8];
   const r2_out = rail && emgPlc;
 
   // Rung 003: Any HELP Aggregate M10.1
@@ -208,10 +210,11 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
   // Rung 011: Signal Tower Q0.2 RED / Q0.3 GRN / Q0.4 YEL
   const r11_red_p1 = rail && emgPlc;
   const r11_red_p2 = r11_red_p1 && pulse;
-  const r11_grn_p1 = rail && d.run;
-  const r11_grn_p2 = r11_grn_p1 && !(d.hl || d.hr || d.sl || d.sr || d.hs);
-  const r11_yel_standby = !emgAny && !yelWarn && !d.qs[3];
-  const r11_yel_en = rail && ((yelWarn && pulse) || r11_yel_standby);
+  const r11_grn_p1 = rail && d.qs[1];
+  const r11_grn_p2 = r11_grn_p1 && !helpAny;
+  const r11_yel_p1 = rail && yelWarn;
+  const r11_yel_p2 = r11_yel_p1 && !emgPlc;
+  const r11_yel_en = r11_yel_p2 && pulse;
 
   // Rung 012: Side Warning Relays Q0.5 R3_RIGHT (I0.6|I0.7|I1.0) & Q0.6 R4_LEFT (I0.3|I0.4|I0.5)
   const r12_r_b0 = rail && d.ins[6];
@@ -280,8 +283,8 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
     {
       num: '002',
       section: 'SAFETY',
-      titleAr: 'تجميع إشارات الطوارئ (I0.5 شمال · I1.0 يمين)',
-      comment: 'Station E-Stop inputs I0.5 (Left 1-8) OR I1.0 (Right 9-16) set M10.0 EMG_ACTIVE',
+      titleAr: 'تجميع أعطال الطوارئ والأمان والحرارة (I0.0 / I0.1 / I0.5 / I1.0)',
+      comment: 'NC I0.0 (2K1/Safety Chain/Rope/Door E-Stop) OR I0.1 (Motor Hot) OR I0.5/I1.0 (Station E-Stop) set M10.0',
       railLive: rail,
       outputEnergized: r2_out,
       branches: [
@@ -290,18 +293,18 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
           tailEnergized: r2_out,
           elements: [
             {
-              id: 'r2-i05',
+              id: 'r2-i00',
               col: 1,
-              kind: 'NO',
-              address: 'I0.5',
-              symbol: 'ES_LEFT',
-              subLabel: 'شيت 8 · طرف 5 (1–8)',
-              active: d.ins[5],
+              kind: 'NC',
+              address: 'I0.0',
+              symbol: '2K1_SAFETY_OK',
+              subLabel: 'فصل K1 / حبل / طوارئ باب',
+              active: k1Off,
               powerIn: rail,
               powerOut: r2_b0,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 (عبر جلاند #10 → X1.I0.5) — طوارئ ستيشنات 1–8',
-              description: 'يرتفع +24V عند الضغط على أي زر طوارئ في علب الجانب الأيسر (والنقطة NC الثانية تقطع 2K1 هاردوير).',
-              liveValueText: d.ins[5] ? 'TRUE' : 'FALSE',
+              wireRef: 'شيت 2 و 4: قطب K1.T2 → PLC I0.0 — يفصل فوراً عند شد الحبل أو طوارئ الباب أو قطع سلسلة الأمان أو قبل الستارت',
+              description: 'ملامس مقفول NC يمرّر إشارة العطل/التوقف الأحمر فور فصل كونتاكتور الأمان 2K1 (I0.0 = 0).',
+              liveValueText: k1Off ? 'CLOSED (K1 فاصل)' : 'OPEN (K1 ساحب)',
             },
             {
               id: 'r2-m10',
@@ -309,12 +312,12 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               kind: 'COIL',
               address: 'M10.0',
               symbol: 'EMG_ACTIVE',
-              subLabel: 'طوارئ نشطة',
+              subLabel: 'طوارئ / عطل أحمر',
               active: r2_out,
               powerIn: r2_out,
               powerOut: r2_out,
-              wireRef: 'ذاكرة داخلية M10.0 تفعّل فلاش اللمبة الحمراء Q0.2 في Network 011',
-              description: 'تجمع إشارتي طوارئ الستيشنات (I0.5 شمال و I1.0 يمين) لتشغيل تنبيه الطوارئ.',
+              wireRef: 'ذاكرة داخلية M10.0 تفعّل فلاش اللمبة الحمراء Q0.2 وتمنع الصفراء Q0.4 في Network 011',
+              description: 'تجمع فصل سلسلة الأمان/الحبل (NC I0.0) وحرارة الموتور (I0.1) وطوارئ الستيشنات (I0.5 / I1.0) لتشغيل الأحمر.',
               liveValueText: r2_out ? 'TRUE' : 'FALSE',
             },
           ],
@@ -326,6 +329,50 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
           tailEnergized: r2_b1,
           elements: [
             {
+              id: 'r2-i01',
+              col: 1,
+              kind: 'NO',
+              address: 'I0.1',
+              symbol: 'MOT_HOT',
+              subLabel: 'سخونية الموتور',
+              active: motorHot,
+              powerIn: rail,
+              powerOut: r2_b1,
+              wireRef: 'شيت 4: حساس حرارة الموتور NO عبر جلاند #6 → X1.I0.1 → PLC I0.1',
+              description: 'يرتفع +24V عند سخونية الموتور ليوقف التشغيل ويشغّل فلاش اللمبة الحمراء Q0.2 فوراً.',
+              liveValueText: motorHot ? 'TRUE (سخونة)' : 'FALSE',
+            },
+          ],
+        },
+        {
+          rowIndex: 2,
+          splitFromCol: 0,
+          mergeAtCol: 2,
+          tailEnergized: r2_b2,
+          elements: [
+            {
+              id: 'r2-i05',
+              col: 1,
+              kind: 'NO',
+              address: 'I0.5',
+              symbol: 'ES_LEFT',
+              subLabel: 'شيت 8 · طرف 5 (1–8)',
+              active: d.ins[5],
+              powerIn: rail,
+              powerOut: r2_b2,
+              wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 (عبر جلاند #10 → X1.I0.5) — طوارئ ستيشنات 1–8',
+              description: 'يرتفع +24V عند الضغط على أي زر طوارئ في علب الجانب الأيسر (والنقطة NC الثانية تقطع 2K1 هاردوير).',
+              liveValueText: d.ins[5] ? 'TRUE' : 'FALSE',
+            },
+          ],
+        },
+        {
+          rowIndex: 3,
+          splitFromCol: 0,
+          mergeAtCol: 2,
+          tailEnergized: r2_b3,
+          elements: [
+            {
               id: 'r2-i10',
               col: 1,
               kind: 'NO',
@@ -334,7 +381,7 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               subLabel: 'شيت 9 · طرف 5 (9–16)',
               active: d.ins[8],
               powerIn: rail,
-              powerOut: r2_b1,
+              powerOut: r2_b3,
               wireRef: 'شيت 4 و 9: كابل اليمين طرف 5 (عبر جلاند #11 → X1.I1.0) — طوارئ ستيشنات 9–16',
               description: 'يرتفع +24V عند الضغط على أي زر طوارئ في علب الجانب الأيمن (والنقطة NC الثانية تقطع 2K1 هاردوير).',
               liveValueText: d.ins[8] ? 'TRUE' : 'FALSE',
@@ -903,7 +950,7 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
       num: '011',
       section: 'TOWER',
       titleAr: 'عمود الإشارة الضوئي (أحمر / أخضر / أصفر)',
-      comment: 'Q0.2 RED flashes on M10.0 · Q0.3 GRN steady on clean RUN · FC1 YEL_LOGIC drives Q0.4',
+      comment: 'Q0.2 RED flashes on M10.0 (NC I0.0 | I0.1 | I0.5 | I1.0) · Q0.3 GRN steady on Q0.1 & NC HELP · Q0.4 YEL flashes on HELP/STOP & NC M10.0',
       railLive: rail,
       outputEnergized: d.qs[2] || d.qs[3] || d.qs[4],
       branches: [
@@ -917,12 +964,12 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               kind: 'NO',
               address: 'M10.0',
               symbol: 'EMG_ACTIVE',
-              subLabel: 'طوارئ نشطة',
+              subLabel: 'حبل/طوارئ/سخونة',
               active: emgPlc,
               powerIn: rail,
               powerOut: r11_red_p1,
-              wireRef: 'فرع اللمبة الحمراء — يتفعل عند M10.0 (I0.5 أو I1.0)',
-              description: 'يشغّل اللمبة الحمراء بشكل متقطع مع نبضة M10.5 (من Clock_1Hz M0.5).',
+              wireRef: 'فرع اللمبة الحمراء — يتفعل عند M10.0 (NC I0.0 أو I0.1 أو I0.5 أو I1.0)',
+              description: 'يشغّل اللمبة الحمراء بشكل متقطع مع نبضة M10.5 عند أي طوارئ أو حبل أو فصل سلسلة الأمان أو سخونية موتور.',
               liveValueText: emgPlc ? 'TRUE' : 'FALSE',
             },
             {
@@ -950,7 +997,7 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               powerIn: r11_red_p2,
               powerOut: d.qs[2],
               wireRef: 'شيت 5: مخرج PLC Q0.2 مباشر بدون ريليه → X1.Q0.2 → جلاند #9 → لمبة البرج الحمراء 5H3 (طرف 19)',
-              description: 'تومض أحمر عند وجود طوارئ (كومن البرج 024V على X1.024#5).',
+              description: 'تومض أحمر عند فصل سلسلة الأمان/الحبل (I0.0=0) أو سخونية الموتور (I0.1) أو طوارئ الستيشنات (I0.5/I1.0).',
               liveValueText: d.qs[2] ? 'ON' : 'OFF',
             },
           ],
@@ -965,28 +1012,28 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               col: 1,
               kind: 'NO',
               address: 'Q0.1',
-              symbol: 'V20_RUNNING',
+              symbol: 'R2_V20_RUN',
               subLabel: 'الخط شغّال',
-              active: d.run,
+              active: d.qs[1],
               powerIn: rail,
               powerOut: r11_grn_p1,
-              wireRef: 'حالة تشغيل الخط الفعلية',
-              description: 'يضيء الأخضر ثابتاً عند دوران الخط بدون أي تحذير.',
-              liveValueText: d.run ? 'TRUE' : 'FALSE',
+              wireRef: 'مخرج أمر تشغيل الإنفرتر Q0.1 من Network 006',
+              description: 'يضيء الأخضر ثابتاً عند تشغيل الخط بدون أي طلب مساعدة.',
+              liveValueText: d.qs[1] ? 'TRUE' : 'FALSE',
             },
             {
               id: 'r11-nowarn',
               col: 2,
               kind: 'NC',
               address: 'M10.1',
-              symbol: 'NO_WARN',
-              subLabel: 'بدون HELP/STOP',
-              active: !(d.hl || d.hr || d.sl || d.sr || d.hs),
+              symbol: 'NO_HELP',
+              subLabel: 'بدون HELP',
+              active: !helpAny,
               powerIn: r11_grn_p1,
               powerOut: r11_grn_p2,
-              wireRef: 'يطفئ الأخضر فور ظهور تحذير HELP أو STOP',
+              wireRef: 'يطفئ الأخضر فور ظهور طلب مساعدة HELP (I0.3 أو I0.6)',
               description: 'يضمن ألا يضيء الأخضر أثناء طلب المساعدة.',
-              liveValueText: !(d.hl || d.hr || d.sl || d.sr || d.hs) ? 'CLOSED' : 'OPEN',
+              liveValueText: !helpAny ? 'CLOSED' : 'OPEN',
             },
             {
               id: 'r11-q03',
@@ -1010,22 +1057,46 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
           tailEnergized: r11_yel_en,
           elements: [
             {
-              id: 'r11-yel-cond',
+              id: 'r11-yel-warn',
               col: 1,
-              colSpan: 2,
-              kind: 'BLOCK',
-              blockType: 'FC1 · YEL_LOGIC',
-              address: 'FC1 (User Function)',
-              symbol: yelWarn ? 'WARN_FLASH' : r11_yel_standby ? 'STANDBY_ON' : 'OFF',
-              active: r11_yel_en,
+              kind: 'NO',
+              address: 'HELP/STOP',
+              symbol: 'I0.3|6|4|7',
+              subLabel: 'تحذير ستيشن',
+              active: yelWarn,
               powerIn: rail,
+              powerOut: r11_yel_p1,
+              wireRef: 'توازي مداخل التحذير HELP (I0.3/I0.6) و STOP (I0.4/I0.7)',
+              description: 'حالة واحدة واضحة للمبة الصفراء: طلب مساعدة HELP أو إيقاف STOP من أي ستيشن.',
+              liveValueText: yelWarn ? 'TRUE' : 'FALSE',
+            },
+            {
+              id: 'r11-yel-noemg',
+              col: 2,
+              kind: 'NC',
+              address: 'M10.0',
+              symbol: 'NO_RED_FLT',
+              subLabel: 'بدون عطل أحمر',
+              active: !emgPlc,
+              powerIn: r11_yel_p1,
+              powerOut: r11_yel_p2,
+              wireRef: 'يعطي الأولوية للمبة الحمراء Q0.2 عند أي طوارئ أو فصل K1 أو سخونية موتور',
+              description: 'يمنع تداخل الصفراء مع الحمراء أثناء الطوارئ أو سخونية الموتور.',
+              liveValueText: !emgPlc ? 'CLOSED' : 'OPEN',
+            },
+            {
+              id: 'r11-yel-blk',
+              col: 3,
+              kind: 'NO',
+              address: 'M10.5',
+              symbol: 'BLINK_1HZ',
+              subLabel: 'فلاش 1Hz (M0.5)',
+              active: pulse,
+              powerIn: r11_yel_p2,
               powerOut: r11_yel_en,
-              wireRef: 'دالة مستخدم FC1 داخل TIA Portal — تجمع منطق الاستعداد وفلاش HELP/STOP',
-              description: 'تضيء أصفر ثابتاً والخط واقف جاهزاً، وتومض 1Hz عند طلب مساعدة أو STOP.',
-              liveValueText: d.qs[4] ? 'ON' : 'OFF',
-              blockRows: [
-                { label: 'MODE', value: yelWarn ? 'FLASH 1Hz' : r11_yel_standby ? 'STANDBY' : 'OFF', highlight: r11_yel_en },
-              ],
+              wireRef: 'نبضة 500ms من Network 010',
+              description: 'يجعل اللمبة الصفراء تومض 1Hz عند HELP أو STOP.',
+              liveValueText: pulse ? 'HIGH' : 'LOW',
             },
             {
               id: 'r11-q04',
@@ -1038,7 +1109,7 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
               powerIn: r11_yel_en,
               powerOut: d.qs[4],
               wireRef: 'شيت 5: مخرج PLC Q0.4 مباشر بدون ريليه → X1.Q0.4 → جلاند #9 → لمبة البرج الصفراء 5H4.2 (طرف 22)',
-              description: 'لمبة الاستعداد والتحذير على عمود الإشارة.',
+              description: 'تومض أصفر 1Hz عند طلب مساعدة HELP أو STOP من أي ستيشن (بشرط عدم وجود عطل أحمر).',
               liveValueText: d.qs[4] ? 'ON' : 'OFF',
             },
           ],
@@ -1375,9 +1446,9 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
 
 export function buildPlcTagTable(s: SimState, d: DerivedState): PlcTagEntry[] {
   const pulse = Math.floor(s.t / 500) % 2 === 0;
-  const emgPlc = d.ins[5] || d.ins[8];
-  const helpAny = d.hl || d.hr;
-  const runInhibit = d.ins[1] || d.sl || d.sr || d.hs;
+  const emgPlc = !d.ins[0] || d.ins[1] || d.ins[5] || d.ins[8];
+  const helpAny = d.ins[3] || d.ins[6];
+  const runInhibit = d.ins[1] || d.ins[4] || d.ins[7] || d.hs;
   const diff = s.count - s.tgt;
 
   const leftBits = Array.from({ length: 8 }, (_, i) => (stPlcSig(s, i).any ? `ST${i + 1}` : null)).filter(Boolean);
@@ -1385,14 +1456,14 @@ export function buildPlcTagTable(s: SimState, d: DerivedState): PlcTagEntry[] {
 
   return [
     // Digital Inputs (I)
-    { id: 'i00', address: 'I0.0', symbol: '2K1_MOTOR_RUN', dataType: 'Bool', category: 'I', nameAr: 'حالة تشغيل الموتور / كونتاكتور الطوارئ 2K1', wireRef: 'شيت 2 و 4: قطب K1.T2 (+24V) → PLC I0.0', liveText: d.ins[0] ? 'TRUE' : 'FALSE', isTrue: d.ins[0], rungRefs: ['006'] },
-    { id: 'i01', address: 'I0.1', symbol: 'MOT_HOT', dataType: 'Bool', category: 'I', nameAr: 'حرارة الموتور عالية (سويتش حراري NO)', wireRef: 'شيت 4: سويتش حرارة الموتور عبر جلاند #6 → X1.I0.1 → I0.1', liveText: d.ins[1] ? 'TRUE (سخونة)' : 'FALSE', isTrue: d.ins[1], rungRefs: ['005'] },
+    { id: 'i00', address: 'I0.0', symbol: '2K1_MOTOR_RUN', dataType: 'Bool', category: 'I', nameAr: 'حالة تشغيل الموتور / كونتاكتور الطوارئ 2K1', wireRef: 'شيت 2 و 4: قطب K1.T2 (+24V) → PLC I0.0', liveText: d.ins[0] ? 'TRUE' : 'FALSE', isTrue: d.ins[0], rungRefs: ['002', '006'] },
+    { id: 'i01', address: 'I0.1', symbol: 'MOT_HOT', dataType: 'Bool', category: 'I', nameAr: 'حرارة الموتور عالية (سويتش حراري NO)', wireRef: 'شيت 4: سويتش حرارة الموتور عبر جلاند #6 → X1.I0.1 → I0.1', liveText: d.ins[1] ? 'TRUE (سخونة)' : 'FALSE', isTrue: d.ins[1], rungRefs: ['002', '005'] },
     { id: 'i02', address: 'I0.2', symbol: 'CNT_LIMIT_SW', dataType: 'Bool', category: 'I', nameAr: 'ليميت سويتش العدّاد (ذراع وعجلة)', wireRef: 'شيت 4: ليميت سويتش العدّاد عبر جلاند #7 → X1.I0.2 → I0.2', liveText: d.ins[2] ? 'TRUE (نبضة)' : 'FALSE', isTrue: d.ins[2], rungRefs: ['008'] },
-    { id: 'i03', address: 'I0.3', symbol: 'HELP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 3 → جلاند #10 → X1.I0.3', liveText: d.ins[3] ? 'TRUE' : 'FALSE', isTrue: d.ins[3], rungRefs: ['003', '012'] },
-    { id: 'i04', address: 'I0.4', symbol: 'STOP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 4 → جلاند #10 → X1.I0.4', liveText: d.ins[4] ? 'TRUE' : 'FALSE', isTrue: d.ins[4], rungRefs: ['005', '012'] },
+    { id: 'i03', address: 'I0.3', symbol: 'HELP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 3 → جلاند #10 → X1.I0.3', liveText: d.ins[3] ? 'TRUE' : 'FALSE', isTrue: d.ins[3], rungRefs: ['003', '011', '012'] },
+    { id: 'i04', address: 'I0.4', symbol: 'STOP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 4 → جلاند #10 → X1.I0.4', liveText: d.ins[4] ? 'TRUE' : 'FALSE', isTrue: d.ins[4], rungRefs: ['005', '011', '012'] },
     { id: 'i05', address: 'I0.5', symbol: 'ES_LEFT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ ES.Stop — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 → جلاند #10 → X1.I0.5', liveText: d.ins[5] ? 'TRUE' : 'FALSE', isTrue: d.ins[5], rungRefs: ['002', '012'] },
-    { id: 'i06', address: 'I0.6', symbol: 'HELP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 3 → جلاند #11 → X1.I0.6', liveText: d.ins[6] ? 'TRUE' : 'FALSE', isTrue: d.ins[6], rungRefs: ['003', '012'] },
-    { id: 'i07', address: 'I0.7', symbol: 'STOP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 4 → جلاند #11 → X1.I0.7', liveText: d.ins[7] ? 'TRUE' : 'FALSE', isTrue: d.ins[7], rungRefs: ['005', '012'] },
+    { id: 'i06', address: 'I0.6', symbol: 'HELP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 3 → جلاند #11 → X1.I0.6', liveText: d.ins[6] ? 'TRUE' : 'FALSE', isTrue: d.ins[6], rungRefs: ['003', '011', '012'] },
+    { id: 'i07', address: 'I0.7', symbol: 'STOP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 4 → جلاند #11 → X1.I0.7', liveText: d.ins[7] ? 'TRUE' : 'FALSE', isTrue: d.ins[7], rungRefs: ['005', '011', '012'] },
     { id: 'i10', address: 'I1.0', symbol: 'ES_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ ES.Stop — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 5 → جلاند #11 → X1.I1.0', liveText: d.ins[8] ? 'TRUE' : 'FALSE', isTrue: d.ins[8], rungRefs: ['002', '012'] },
     { id: 'ib2', address: 'I2.0–I2.7', symbol: 'SM1221_ST1_8', dataType: 'Byte', category: 'I', nameAr: 'وحدة التوسعة SM 1221 — ستيشنات الشمال 1 إلى 8', wireRef: 'شيت 6 و 8: كابل الشمال أطراف 8–15 → SM 1221 DIa', liveText: leftBits.length ? leftBits.join(', ') : '0x00 (الكل RUN)', isTrue: leftBits.length > 0, rungRefs: ['014'] },
     { id: 'ib3', address: 'I3.0–I3.7', symbol: 'SM1221_ST9_16', dataType: 'Byte', category: 'I', nameAr: 'وحدة التوسعة SM 1221 — ستيشنات اليمين 9 إلى 16', wireRef: 'شيت 7 و 9: كابل اليمين أطراف 8–15 → SM 1221 DIb', liveText: rightBits.length ? rightBits.join(', ') : '0x00 (الكل RUN)', isTrue: rightBits.length > 0, rungRefs: ['014'] },
@@ -1402,7 +1473,7 @@ export function buildPlcTagTable(s: SimState, d: DerivedState): PlcTagEntry[] {
     { id: 'q01', address: 'Q0.1', symbol: 'R2_DRIVE_RUN', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R2 أمر تشغيل الإنفرتر (Drive RUN)', wireRef: 'شيت 1 و 5: Q0.1 (1L) → ملف R2 → تلامس (8↔13) بإنفرتر V20', liveText: d.qs[1] ? 'ON (24V)' : 'OFF (0V)', isTrue: d.qs[1], rungRefs: ['006', '007', '011', '013'] },
     { id: 'q02', address: 'Q0.2', symbol: 'LAMP_RED', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الحمراء 5H3 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.2 (1L) → X1.Q0.2 → جلاند #9 (طرف 19)', liveText: d.qs[2] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[2], rungRefs: ['011'] },
     { id: 'q03', address: 'Q0.3', symbol: 'LAMP_GRN', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الخضراء 5H4.1 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.3 (1L) → X1.Q0.3 → جلاند #9 (طرف 20)', liveText: d.qs[3] ? 'ON (ثابت)' : 'OFF', isTrue: d.qs[3], rungRefs: ['011'] },
-    { id: 'q04', address: 'Q0.4', symbol: 'LAMP_YEL', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الصفراء 5H4.2 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.4 (1L) → X1.Q0.4 → جلاند #9 (طرف 22)', liveText: d.qs[4] ? 'ON' : 'OFF', isTrue: d.qs[4], rungRefs: ['011'] },
+    { id: 'q04', address: 'Q0.4', symbol: 'LAMP_YEL', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الصفراء 5H4.2 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.4 (1L) → X1.Q0.4 → جلاند #9 (طرف 22)', liveText: d.qs[4] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[4], rungRefs: ['011'] },
     { id: 'q05', address: 'Q0.5', symbol: 'R3_RIGHT', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R3 لمبة البرج اليمين 2H6 ولمبات 9H6', wireRef: 'شيت 2 و 5: Q0.5 (2L) → ملف R3 → يقطع 024V على سلك 23', liveText: d.qs[5] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[5], rungRefs: ['012'] },
     { id: 'q06', address: 'Q0.6', symbol: 'R4_LEFT', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R4 لمبة البرج الشمال 2H7 ولمبات 8H6', wireRef: 'شيت 2 و 5: Q0.6 (2L) → ملف R4 → يقطع 024V على سلك 24', liveText: d.qs[6] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[6], rungRefs: ['012'] },
     { id: 'q07', address: 'Q0.7', symbol: 'BELL_5H7', dataType: 'Bool', category: 'Q', nameAr: 'جرس البرج 5H7 (مباشر بدون ريليه — 3 ثواني)', wireRef: 'شيت 5: Q0.7 (2L) → X1.Q0.7 → جلاند #9 (طرف 21)', liveText: d.qs[7] ? 'ON (رنين)' : 'OFF', isTrue: d.qs[7], rungRefs: ['013'] },
@@ -1414,7 +1485,7 @@ export function buildPlcTagTable(s: SimState, d: DerivedState): PlcTagEntry[] {
     { id: 'm12', address: 'M1.2', symbol: 'AlwaysTRUE', dataType: 'Bool', category: 'M_DB', nameAr: 'حالة تشغيل المعالج (System Memory MB1)', wireRef: 'System Memory Byte MB1 داخل CPU 1215C', liveText: d.plcRun ? 'TRUE' : 'FALSE', isTrue: d.plcRun, rungRefs: ['001', '009'] },
     { id: 'm05', address: 'M0.5', symbol: 'Clock_1Hz', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الساعة 1Hz (Clock Memory MB0)', wireRef: 'Clock Memory Byte MB0 داخل CPU 1215C (500ms)', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['010'] },
     { id: 'm105', address: 'M10.5', symbol: 'BLINK_1HZ', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الفلاش الموحدة 1Hz (ناتج M0.5)', wireRef: 'داخلي — ناتج Network 010', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['010', '011', '012'] },
-    { id: 'm100', address: 'M10.0', symbol: 'EMG_ACTIVE', dataType: 'Bool', category: 'M_DB', nameAr: 'تجميع حالة الطوارئ النشطة (I0.5 / I1.0)', wireRef: 'داخلي — ناتج Network 002', liveText: d.plcRun && emgPlc ? 'TRUE' : 'FALSE', isTrue: d.plcRun && emgPlc, rungRefs: ['002', '011'] },
+    { id: 'm100', address: 'M10.0', symbol: 'EMG_ACTIVE', dataType: 'Bool', category: 'M_DB', nameAr: 'تجميع الطوارئ والأمان والحرارة (NC I0.0 / I0.1 / I0.5 / I1.0)', wireRef: 'داخلي — ناتج Network 002', liveText: d.plcRun && emgPlc ? 'TRUE' : 'FALSE', isTrue: d.plcRun && emgPlc, rungRefs: ['002', '011'] },
     { id: 'm101', address: 'M10.1', symbol: 'HELP_ANY', dataType: 'Bool', category: 'M_DB', nameAr: 'وجود طلب مساعدة HELP نشط', wireRef: 'داخلي — ناتج Network 003', liveText: d.plcRun && helpAny ? 'TRUE' : 'FALSE', isTrue: d.plcRun && helpAny, rungRefs: ['003', '004'] },
     { id: 'm102', address: 'M10.2', symbol: 'HELP_STOP', dataType: 'Bool', category: 'M_DB', nameAr: 'إيقاف بسبب استمرار HELP لمدة 5 ثواني', wireRef: 'داخلي — خرج T1 (Network 004)', liveText: d.plcRun && d.hs ? 'TRUE' : 'FALSE', isTrue: d.plcRun && d.hs, rungRefs: ['004', '005'] },
     { id: 'm103', address: 'M10.3', symbol: 'RUN_INHIBIT', dataType: 'Bool', category: 'M_DB', nameAr: 'مانع التشغيل المجمّع (حرارة / STOP / HELP)', wireRef: 'داخلي — ناتج Network 005', liveText: d.plcRun && runInhibit ? 'TRUE (مانع)' : 'FALSE', isTrue: d.plcRun && runInhibit, rungRefs: ['005', '006'] },

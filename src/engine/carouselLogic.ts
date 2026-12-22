@@ -335,18 +335,16 @@ export function derive(s: SimState): DerivedState {
           : 0;
   const aqRaw = Math.round((aqVolts / 10) * 27648);
 
-  // Network 6: (%I0.5 OR %I1.0) & %M0.5 -> %Q0.2 (Red Tower Light)
-  const q2 = fDq(2, plcRun && cmn(s, '1L') && (ins[5] || ins[8]) && pulse);
+  // Network 6: (NOT %I0.0 OR %I0.1 OR %I0.5 OR %I1.0) & %M0.5 -> %Q0.2 (Red Tower Light)
+  const redFault = !ins[0] || ins[1] || ins[5] || ins[8];
+  const q2 = fDq(2, plcRun && cmn(s, '1L') && redFault && pulse);
 
   // Network 7: %Q0.1 & NOT %I0.3 & NOT %I0.6 -> %Q0.3 (Green Tower Light)
   const q3 = fDq(3, plcRun && cmn(s, '1L') && q1 && !ins[3] && !ins[6]);
 
-  // Network 8: ((%I0.3|%I0.6|%I0.4|%I0.7) & %M0.5) OR (NOT %Q0.3 & NOT %I0.5 & NOT %I1.0 & NOT %I0.3 & NOT %I0.6 & NOT %I0.4 & NOT %I0.7) -> %Q0.4 (Yellow Tower Light)
+  // Network 8: (%I0.3|%I0.6|%I0.4|%I0.7) & %I0.0 & NOT %I0.1 & NOT %I0.5 & NOT %I1.0 & %M0.5 -> %Q0.4 (Yellow Tower Light)
   const anyWarnIn = ins[3] || ins[6] || ins[4] || ins[7];
-  const q4 = fDq(
-    4,
-    plcRun && cmn(s, '1L') && ((anyWarnIn && pulse) || (!q3 && !ins[5] && !ins[8] && !anyWarnIn)),
-  );
+  const q4 = fDq(4, plcRun && cmn(s, '1L') && anyWarnIn && !redFault && pulse);
 
   // Network 9: (%I0.6|%I0.7|%I1.0) & %M0.5 -> %Q0.5 (R3 Right) | (%I0.3|%I0.4|%I0.5) & %M0.5 -> %Q0.6 (R4 Left)
   const q5 = fDq(5, plcRun && cmn(s, '2L') && (ins[6] || ins[7] || ins[8]) && pulse);

@@ -339,36 +339,53 @@
       <g transform="translate(0, 800)">
         <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
         <text x="22" y="16.5" class="nw-hdr">Network 6:</text>
-        <line x1="36" y1="30" x2="36" y2="128" class="rail" />
+        <line x1="36" y1="30" x2="36" y2="196" class="rail" />
 
-        <line x1="36" y1="62" x2="118" y2="62" class="w" />
-        <line x1="118" y1="51" x2="118" y2="73" class="ct" />
-        <line x1="134" y1="51" x2="134" y2="73" class="ct" />
-        <line x1="134" y1="62" x2="216" y2="62" class="w" />
-        <text x="126" y="45" class="addr">%I0.5</text>
+        <!-- NC %I0.0 -->
+        <line x1="36" y1="56" x2="118" y2="56" class="w" />
+        <line x1="118" y1="45" x2="118" y2="67" class="ct" />
+        <line x1="134" y1="45" x2="134" y2="67" class="ct" />
+        <line x1="120" y1="65" x2="132" y2="47" class="ct" />
+        <line x1="134" y1="56" x2="216" y2="56" class="w" />
+        <text x="126" y="40" class="addr">%I0.0</text>
 
-        <line x1="36" y1="112" x2="118" y2="112" class="w" />
-        <line x1="118" y1="101" x2="118" y2="123" class="ct" />
-        <line x1="134" y1="101" x2="134" y2="123" class="ct" />
-        <line x1="134" y1="112" x2="216" y2="112" class="w" />
-        <text x="126" y="95" class="addr">%I1.0</text>
+        <!-- NO %I0.1 -->
+        <line x1="36" y1="98" x2="118" y2="98" class="w" />
+        <line x1="118" y1="87" x2="118" y2="109" class="ct" />
+        <line x1="134" y1="87" x2="134" y2="109" class="ct" />
+        <line x1="134" y1="98" x2="216" y2="98" class="w" />
+        <text x="126" y="82" class="addr">%I0.1</text>
 
-        <line x1="216" y1="62" x2="216" y2="112" class="w" />
-        <line x1="216" y1="62" x2="320" y2="62" class="w" />
+        <!-- NO %I0.5 -->
+        <line x1="36" y1="140" x2="118" y2="140" class="w" />
+        <line x1="118" y1="129" x2="118" y2="151" class="ct" />
+        <line x1="134" y1="129" x2="134" y2="151" class="ct" />
+        <line x1="134" y1="140" x2="216" y2="140" class="w" />
+        <text x="126" y="124" class="addr">%I0.5</text>
 
-        <line x1="320" y1="51" x2="320" y2="73" class="ct" />
-        <line x1="336" y1="51" x2="336" y2="73" class="ct" />
-        <text x="328" y="45" class="addr">%M0.5</text>
+        <!-- NO %I1.0 -->
+        <line x1="36" y1="182" x2="118" y2="182" class="w" />
+        <line x1="118" y1="171" x2="118" y2="193" class="ct" />
+        <line x1="134" y1="171" x2="134" y2="193" class="ct" />
+        <line x1="134" y1="182" x2="216" y2="182" class="w" />
+        <text x="126" y="166" class="addr">%I1.0</text>
 
-        <line x1="336" y1="62" x2="906" y2="62" class="w" />
-        <line x1="940" y1="62" x2="1034" y2="62" class="w" />
-        <path d="M 911 50 Q 902 62 911 74" class="ct" />
-        <path d="M 935 50 Q 944 62 935 74" class="ct" />
-        <text x="923" y="45" class="addr">%Q0.2</text>
+        <line x1="216" y1="56" x2="216" y2="182" class="w" />
+        <line x1="216" y1="56" x2="320" y2="56" class="w" />
+
+        <line x1="320" y1="45" x2="320" y2="67" class="ct" />
+        <line x1="336" y1="45" x2="336" y2="67" class="ct" />
+        <text x="328" y="40" class="addr">%M0.5</text>
+
+        <line x1="336" y1="56" x2="906" y2="56" class="w" />
+        <line x1="940" y1="56" x2="1034" y2="56" class="w" />
+        <path d="M 911 44 Q 902 56 911 68" class="ct" />
+        <path d="M 935 44 Q 944 56 935 68" class="ct" />
+        <text x="923" y="40" class="addr">%Q0.2</text>
       </g>
 
       <!-- ===================== Network 7 ===================== -->
-      <g transform="translate(0, 944)">
+      <g transform="translate(0, 1016)">
         <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
         <text x="22" y="16.5" class="nw-hdr">Network 7:</text>
         <line x1="36" y1="30" x2="36" y2="84" class="rail" />
@@ -397,95 +414,77 @@
         <text x="923" y="43" class="addr">%Q0.3</text>
       </g>
 
-      <!-- ===================== Network 8 (100% Fixed Boolean Logic) ===================== -->
-      <g transform="translate(0, 1042)">
+      <!-- ===================== Network 8 (Single Warning Flash Case, Red Priority) ===================== -->
+      <g transform="translate(0, 1118)">
         <rect x="12" y="0" width="1036" height="24" class="nw-bar" />
         <text x="22" y="16.5" class="nw-hdr">Network 8:</text>
-        <line x1="36" y1="30" x2="36" y2="268" class="rail" />
+        <line x1="36" y1="30" x2="36" y2="196" class="rail" />
 
-        <!-- Warning Flash Branch: (%I0.3 || %I0.6 || %I0.4 || %I0.7) -> %M0.5 -->
-        <line x1="36" y1="58" x2="118" y2="58" class="w" />
-        <line x1="118" y1="47" x2="118" y2="69" class="ct" />
-        <line x1="134" y1="47" x2="134" y2="69" class="ct" />
-        <line x1="134" y1="58" x2="216" y2="58" class="w" />
-        <text x="126" y="42" class="addr">%I0.3</text>
+        <!-- Warning Flash Branch: (%I0.3 || %I0.6 || %I0.4 || %I0.7) -> %I0.0 -> NC %I0.1 -> NC %I0.5 -> NC %I1.0 -> %M0.5 -> %Q0.4 -->
+        <line x1="36" y1="56" x2="118" y2="56" class="w" />
+        <line x1="118" y1="45" x2="118" y2="67" class="ct" />
+        <line x1="134" y1="45" x2="134" y2="67" class="ct" />
+        <line x1="134" y1="56" x2="216" y2="56" class="w" />
+        <text x="126" y="40" class="addr">%I0.3</text>
 
-        <line x1="36" y1="104" x2="118" y2="104" class="w" />
-        <line x1="118" y1="93" x2="118" y2="115" class="ct" />
-        <line x1="134" y1="93" x2="134" y2="115" class="ct" />
-        <line x1="134" y1="104" x2="216" y2="104" class="w" />
-        <text x="126" y="88" class="addr">%I0.6</text>
+        <line x1="36" y1="98" x2="118" y2="98" class="w" />
+        <line x1="118" y1="87" x2="118" y2="109" class="ct" />
+        <line x1="134" y1="87" x2="134" y2="109" class="ct" />
+        <line x1="134" y1="98" x2="216" y2="98" class="w" />
+        <text x="126" y="82" class="addr">%I0.6</text>
 
-        <line x1="36" y1="150" x2="118" y2="150" class="w" />
-        <line x1="118" y1="139" x2="118" y2="161" class="ct" />
-        <line x1="134" y1="139" x2="134" y2="161" class="ct" />
-        <line x1="134" y1="150" x2="216" y2="150" class="w" />
-        <text x="126" y="134" class="addr">%I0.4</text>
+        <line x1="36" y1="140" x2="118" y2="140" class="w" />
+        <line x1="118" y1="129" x2="118" y2="151" class="ct" />
+        <line x1="134" y1="129" x2="134" y2="151" class="ct" />
+        <line x1="134" y1="140" x2="216" y2="140" class="w" />
+        <text x="126" y="124" class="addr">%I0.4</text>
 
-        <line x1="36" y1="196" x2="118" y2="196" class="w" />
-        <line x1="118" y1="185" x2="118" y2="207" class="ct" />
-        <line x1="134" y1="185" x2="134" y2="207" class="ct" />
-        <line x1="134" y1="196" x2="216" y2="196" class="w" />
-        <text x="126" y="180" class="addr">%I0.7</text>
+        <line x1="36" y1="182" x2="118" y2="182" class="w" />
+        <line x1="118" y1="171" x2="118" y2="193" class="ct" />
+        <line x1="134" y1="171" x2="134" y2="193" class="ct" />
+        <line x1="134" y1="182" x2="216" y2="182" class="w" />
+        <text x="126" y="166" class="addr">%I0.7</text>
 
-        <line x1="216" y1="58" x2="216" y2="196" class="w" />
-        <line x1="216" y1="58" x2="320" y2="58" class="w" />
+        <line x1="216" y1="56" x2="216" y2="182" class="w" />
+        <line x1="216" y1="56" x2="290" y2="56" class="w" />
 
-        <line x1="320" y1="47" x2="320" y2="69" class="ct" />
-        <line x1="336" y1="47" x2="336" y2="69" class="ct" />
-        <text x="328" y="42" class="addr">%M0.5</text>
+        <!-- NO %I0.0 -->
+        <line x1="290" y1="45" x2="290" y2="67" class="ct" />
+        <line x1="306" y1="45" x2="306" y2="67" class="ct" />
+        <text x="298" y="40" class="addr">%I0.0</text>
+        <line x1="306" y1="56" x2="396" y2="56" class="w" />
 
-        <!-- Standby Steady Branch: NC %Q0.3, %I0.5, %I1.0, %I0.3, %I0.6, %I0.4, %I0.7 -->
-        <line x1="36" y1="252" x2="90" y2="252" class="w" />
-        <line x1="90" y1="241" x2="90" y2="263" class="ct" />
-        <line x1="106" y1="241" x2="106" y2="263" class="ct" />
-        <line x1="92" y1="261" x2="104" y2="243" class="ct" />
-        <text x="98" y="236" class="addr">%Q0.3</text>
+        <!-- NC %I0.1 -->
+        <line x1="396" y1="45" x2="396" y2="67" class="ct" />
+        <line x1="412" y1="45" x2="412" y2="67" class="ct" />
+        <line x1="398" y1="65" x2="410" y2="47" class="ct" />
+        <text x="404" y="40" class="addr">%I0.1</text>
+        <line x1="412" y1="56" x2="502" y2="56" class="w" />
 
-        <line x1="106" y1="252" x2="196" y2="252" class="w" />
-        <line x1="196" y1="241" x2="196" y2="263" class="ct" />
-        <line x1="212" y1="241" x2="212" y2="263" class="ct" />
-        <line x1="198" y1="261" x2="210" y2="243" class="ct" />
-        <text x="204" y="236" class="addr">%I0.5</text>
+        <!-- NC %I0.5 -->
+        <line x1="502" y1="45" x2="502" y2="67" class="ct" />
+        <line x1="518" y1="45" x2="518" y2="67" class="ct" />
+        <line x1="504" y1="65" x2="516" y2="47" class="ct" />
+        <text x="510" y="40" class="addr">%I0.5</text>
+        <line x1="518" y1="56" x2="608" y2="56" class="w" />
 
-        <line x1="212" y1="252" x2="302" y2="252" class="w" />
-        <line x1="302" y1="241" x2="302" y2="263" class="ct" />
-        <line x1="318" y1="241" x2="318" y2="263" class="ct" />
-        <line x1="304" y1="261" x2="316" y2="243" class="ct" />
-        <text x="310" y="236" class="addr">%I1.0</text>
+        <!-- NC %I1.0 -->
+        <line x1="608" y1="45" x2="608" y2="67" class="ct" />
+        <line x1="624" y1="45" x2="624" y2="67" class="ct" />
+        <line x1="610" y1="65" x2="622" y2="47" class="ct" />
+        <text x="616" y="40" class="addr">%I1.0</text>
+        <line x1="624" y1="56" x2="720" y2="56" class="w" />
 
-        <line x1="318" y1="252" x2="408" y2="252" class="w" />
-        <line x1="408" y1="241" x2="408" y2="263" class="ct" />
-        <line x1="424" y1="241" x2="424" y2="263" class="ct" />
-        <line x1="410" y1="261" x2="422" y2="243" class="ct" />
-        <text x="416" y="236" class="addr">%I0.3</text>
+        <!-- NO %M0.5 -->
+        <line x1="720" y1="45" x2="720" y2="67" class="ct" />
+        <line x1="736" y1="45" x2="736" y2="67" class="ct" />
+        <text x="728" y="40" class="addr">%M0.5</text>
 
-        <line x1="424" y1="252" x2="514" y2="252" class="w" />
-        <line x1="514" y1="241" x2="514" y2="263" class="ct" />
-        <line x1="530" y1="241" x2="530" y2="263" class="ct" />
-        <line x1="516" y1="261" x2="528" y2="243" class="ct" />
-        <text x="522" y="236" class="addr">%I0.6</text>
-
-        <line x1="530" y1="252" x2="620" y2="252" class="w" />
-        <line x1="620" y1="241" x2="620" y2="263" class="ct" />
-        <line x1="636" y1="241" x2="636" y2="263" class="ct" />
-        <line x1="622" y1="261" x2="634" y2="243" class="ct" />
-        <text x="628" y="236" class="addr">%I0.4</text>
-
-        <line x1="636" y1="252" x2="726" y2="252" class="w" />
-        <line x1="726" y1="241" x2="726" y2="263" class="ct" />
-        <line x1="742" y1="241" x2="742" y2="263" class="ct" />
-        <line x1="728" y1="261" x2="740" y2="243" class="ct" />
-        <text x="734" y="236" class="addr">%I0.7</text>
-
-        <line x1="742" y1="252" x2="830" y2="252" class="w" />
-        <line x1="830" y1="58" x2="830" y2="252" class="w" />
-
-        <line x1="336" y1="58" x2="906" y2="58" class="w" />
-        <line x1="940" y1="58" x2="1034" y2="58" class="w" />
-        <path d="M 911 46 Q 902 58 911 70" class="ct" />
-        <path d="M 935 46 Q 944 58 935 70" class="ct" />
-        <text x="923" y="42" class="addr">%Q0.4</text>
+        <line x1="736" y1="56" x2="906" y2="56" class="w" />
+        <line x1="940" y1="56" x2="1034" y2="56" class="w" />
+        <path d="M 911 44 Q 902 56 911 68" class="ct" />
+        <path d="M 935 44 Q 944 56 935 68" class="ct" />
+        <text x="923" y="40" class="addr">%Q0.4</text>
       </g>
 
       <!-- ===================== Network 9 ===================== -->

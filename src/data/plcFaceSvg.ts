@@ -167,17 +167,10 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<stop offset=".5" stop-color="#9aa7b3"/>` +
     `<stop offset="1" stop-color="#5e6b76"/>` +
     `</linearGradient>` +
-    // Subtle injection-molded matte PBT plastic texture matching the real CPU photograph
-    `<filter id="smGrain" x="0" y="0" width="100%" height="100%">` +
-    `<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>` +
-    `<feColorMatrix type="saturate" values="0" in="n" result="g"/>` +
-    `<feComponentTransfer in="g" result="t"><feFuncA type="linear" slope="0.045"/></feComponentTransfer>` +
-    `<feBlend in="SourceGraphic" in2="t" mode="overlay"/>` +
-    `</filter>` +
     `</defs>` +
 
     // Main outer housing flush against CPU 1215C at x=1002
-    `<rect x="1002" y="0" width="298" height="645" rx="6" fill="url(#smShell)" stroke="#2c353d" stroke-width="1.4" filter="url(#smGrain)"/>` +
+    `<rect x="1002" y="0" width="298" height="645" rx="6" fill="url(#smShell)" stroke="#2c353d" stroke-width="1.4"/>` +
     // Subtle top molded bevel highlight matching CPU crown
     `<rect x="1005" y="1" width="292" height="5" rx="2" fill="#a2afb9" opacity=".32"/>` +
     // Left bus docking seam against CPU 1215C
@@ -211,7 +204,7 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<line x1="1003" y1="226.4" x2="1299" y2="226.4" stroke="#9aa7b2" stroke-width="1.1" opacity=".55"/>` +
 
     // ===== MIDDLE RAISED FACEPLATE: Individual LED pockets + Latch + SM 1221 DC + QR =====
-    `<rect x="1004" y="227" width="294" height="222" fill="url(#smFace)" filter="url(#smGrain)"/>` +
+    `<rect x="1004" y="227" width="294" height="222" fill="url(#smFace)"/>` +
     `<text transform="rotate(-90 1026 280)" x="1026" y="280" style="font:600 10.5px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">DIAG</text>` +
     // Subtle hairline bracket under top DI a LEDs (matching real CPU DI a bracket)
     `<line x1="1062" y1="258" x2="1062" y2="273" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
