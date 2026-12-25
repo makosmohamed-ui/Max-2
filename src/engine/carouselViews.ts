@@ -488,16 +488,20 @@ function tvScr(s: SimState, d: DerivedState): string {
       R(420, 43, 134, 16, '#f59e0b', '', 3) +
       T(487, 55, '⚠ NO LAN LINK', 10, 'k l');
   }
+  const diffVal = s.count - s.tgt;
+  const diffText = linked ? (diffVal > 0 ? `+${diffVal}` : diffVal) : '---';
+  const diffBg = !linked ? '#fce7f3' : diffVal >= 0 ? '#dcfce7' : '#fee2e2';
+  const diffStroke = !linked ? '#9d174d' : diffVal >= 0 ? '#15803d' : '#b91c1c';
   [
-    ['Target', linked ? s.tgt : '---'],
-    ['Actul', linked ? s.count : '---'],
-    ['Diffrence', linked ? s.count - s.tgt : '---'],
-  ].forEach((a, i) => {
+    ['Target', linked ? s.tgt : '---', '#fce7f3', '#9d174d'],
+    ['Actul', linked ? s.count : '---', '#fce7f3', '#9d174d'],
+    ['Diffrence', diffText, diffBg, diffStroke],
+  ].forEach(([label, val, bg, st], i) => {
     const x = 245 + i * 75;
     o +=
-      R(x, 65, 72, 40, '#fce7f3', 'stroke="#9d174d"', 2) +
-      T(x + 36, 78, a[0], 9.5, 'k l') +
-      T(x + 36, 99, a[1], 17, 'k l');
+      R(x, 65, 72, 40, String(bg), `stroke="${st}"`, 2) +
+      T(x + 36, 78, label, 9.5, 'k l') +
+      T(x + 36, 99, val, 17, 'k l');
   });
 
   const sideEmg = (i: number) => (i < 8 ? d.ins[5] : d.ins[8]);
@@ -2282,14 +2286,15 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
       const V = PXA.inv;
       const hit = (k2: string, x: number, y: number, w: number, hh: number, lb: string) =>
         part(s, k2, R(x, y, w, hh, 'transparent'), lb);
+      const invCoverScale = 280 / 900;
       const invCover = s.panel.invCoverOpen
-        ? `<g pointer-events="none">` +
+        ? `<g transform="scale(${invCoverScale})" pointer-events="none">` +
           `<rect x="76" y="1264" width="748" height="164" rx="10" fill="#0f172a" fill-opacity="0.34" stroke="#38bdf8" stroke-width="2.5"/>` +
           `<line x1="110" y1="1282" x2="790" y2="1282" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>` +
           `<rect x="330" y="1250" width="240" height="22" rx="6" fill="#0284c7" stroke="#bae6fd" stroke-width="1.5"/>` +
           `<text x="450" y="1266" style="font:800 13px sans-serif;fill:#f8fafc;text-anchor:middle;direction:ltr">COVER OPEN</text>` +
           `</g>`
-        : `<g pointer-events="none">` +
+        : `<g transform="scale(${invCoverScale})" pointer-events="none">` +
           `<rect x="76" y="1426" width="748" height="638" rx="10" fill="#0f172a" fill-opacity="0.24" stroke="#94a3b8" stroke-opacity="0.58" stroke-width="2.5"/>` +
           `<line x1="94" y1="1450" x2="94" y2="2036" stroke="#ffffff" stroke-opacity="0.16" stroke-width="5" stroke-linecap="round"/>` +
           `<rect x="350" y="2046" width="200" height="14" rx="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>` +
@@ -2308,7 +2313,12 @@ export const SIM_VIEWS: Record<SimViewId, SimViewDef> = {
             ]
               .map((a) => hit(a[0] as string, a[1] as number, a[2] as number, 33.6, 32.7, a[3] as string))
               .join('') +
-            hit('ihand', 134, 291, 60, 22, 'M+OK'),
+            part(
+              s,
+              'ihand',
+              `<rect x="148" y="292" width="68" height="24" rx="6" fill="${s.iv.hand ? '#38bdf8' : '#ffffff'}" fill-opacity="${s.iv.hand ? '0.24' : '0.07'}" stroke="${s.iv.hand ? '#38bdf8' : '#cbd5e1'}" stroke-opacity="${s.iv.hand ? '0.85' : '0.35'}" stroke-width="1.2"/>`,
+              'M+OK وضع يدوي HAND',
+            ),
         ) +
         part(
           s,

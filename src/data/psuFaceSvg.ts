@@ -77,12 +77,12 @@ ${termScrew(34.4, 21.1, 4.9, 118)}
 ${termScrew(49.7, 21.1, 4.9, 55)}
 ${termScrew(66.3, 21.1, 4.9, 145)}
 
-<!-- TB2 Terminal Polarity Markings -->
-<text x="19.7" y="42.5" style="font:700 7px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">-V</text>
-<text x="34.4" y="42.5" style="font:700 7px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">-V</text>
-<text x="49.7" y="42.5" style="font:700 7px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">+V</text>
-<text x="66.3" y="42.5" style="font:700 7px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">+V</text>
-<text x="84" y="51.5" style="font:600 4.3px ${F};fill:#cbd5e1;text-anchor:end;direction:ltr">"Terminal torque 9 Lb-in"</text>
+<!-- TB2 Terminal Polarity Markings (24V DC OUT) -->
+<text x="19.7" y="42.5" style="font:800 7.4px ${F};fill:#7dd3fc;text-anchor:middle;direction:ltr">-V</text>
+<text x="34.4" y="42.5" style="font:800 7.4px ${F};fill:#7dd3fc;text-anchor:middle;direction:ltr">-V</text>
+<text x="49.7" y="42.5" style="font:800 7.4px ${F};fill:#fca5a5;text-anchor:middle;direction:ltr">+V</text>
+<text x="66.3" y="42.5" style="font:800 7.4px ${F};fill:#fca5a5;text-anchor:middle;direction:ltr">+V</text>
+<text x="45" y="52.5" style="font:800 5.4px ${F};fill:${lit ? '#86efac' : '#cbd5e1'};text-anchor:middle;direction:ltr">24V DC OUTPUT</text>
 
 <!-- MW MEAN WELL Red Logo Badge -->
 <rect x="13" y="64" width="32" height="19" rx="1.2" fill="#c81e2f" stroke="#fecdd3" stroke-width="0.4"/>
@@ -98,15 +98,16 @@ ${termScrew(66.3, 21.1, 4.9, 145)}
 <text x="79.5" y="72.5" style="font:800 6.5px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">+</text>
 <text x="69" y="82.5" style="font:700 5.4px ${F};fill:${adjOpen ? '#fde047' : '#f8fafc'};text-anchor:middle;direction:ltr">+V ADJ</text>
 ${ledMarkup}
-<text x="69" y="100.5" style="font:700 5.6px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">DC OK</text>
+<text x="69" y="100.5" style="font:800 5.8px ${F};fill:${lit ? '#86efac' : '#f8fafc'};text-anchor:middle;direction:ltr">DC OK</text>
 ${
-  off
-    ? `<rect x="14" y="92" width="32" height="12" rx="2" fill="#dc2626" stroke="#fecaca" stroke-width="0.6"/>` +
-      `<text x="30" y="100.4" style="font:800 6.5px ${F};fill:#ffffff;text-anchor:middle;direction:ltr">OFF</text>`
+  off || !lit
+    ? `<rect x="12" y="90" width="38" height="14" rx="2.5" fill="#7f1d1d" stroke="#f87171" stroke-width="0.8"/>` +
+      `<text x="31" y="99.6" style="font:800 7.2px ${F};fill:#fecaca;text-anchor:middle;direction:ltr">0V OFF</text>`
     : adjOpen || Math.abs(volts - 24) > 0.05
-      ? `<rect x="14" y="92" width="38" height="12" rx="2" fill="#0f172a" stroke="#facc15" stroke-width="0.6"/>` +
-        `<text x="33" y="100.4" style="font:800 6.5px ${F};fill:#fde047;text-anchor:middle;direction:ltr">${volts.toFixed(1)}V</text>`
-      : ''
+      ? `<rect x="12" y="90" width="40" height="14" rx="2.5" fill="#0f172a" stroke="#facc15" stroke-width="0.8"/>` +
+        `<text x="32" y="99.6" style="font:800 7.2px ${F};fill:#fde047;text-anchor:middle;direction:ltr">${volts.toFixed(1)}V</text>`
+      : `<rect x="12" y="90" width="40" height="14" rx="2.5" fill="#14532d" stroke="#4ade80" stroke-width="0.9"/>` +
+        `<text x="32" y="99.6" style="font:800 7.2px ${F};fill:#bbf7d0;text-anchor:middle;direction:ltr">24V ON</text>`
 }
 
 <!-- Model Title & Ratings Block -->
@@ -134,18 +135,12 @@ ${
     : `<text x="48" y="232" style="font:700 5.4px ${F};fill:#f1f5f9;text-anchor:middle;direction:ltr">MW02  MADE IN CHINA</text>`
 }
 
-<text x="53" y="244" style="font:600 4.3px ${F};fill:#cbd5e1;text-anchor:middle;direction:ltr">"Terminal torque 9 Lb-in"</text>
+<text x="53" y="244" style="font:800 5.2px ${F};fill:#e2e8f0;text-anchor:middle;direction:ltr">220V AC INPUT</text>
 
 <!-- Bottom TB1 Labels (PE, N, L) -->
-<g stroke="#f8fafc" stroke-width="0.8" fill="none">
-  <circle cx="36.3" cy="255" r="4.2"/>
-  <line x1="36.3" y1="252.2" x2="36.3" y2="255.2"/>
-  <line x1="33.8" y1="255.2" x2="38.8" y2="255.2"/>
-  <line x1="34.6" y1="256.6" x2="38.0" y2="256.6"/>
-  <line x1="35.5" y1="258.0" x2="37.1" y2="258.0"/>
-</g>
-<text x="51.0" y="257.5" style="font:700 7.5px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">N</text>
-<text x="69.7" y="257.5" style="font:700 7.5px ${F};fill:#f8fafc;text-anchor:middle;direction:ltr">L</text>
+<text x="36.3" y="258.5" style="font:800 6.8px ${F};fill:#86efac;text-anchor:middle;direction:ltr">PE</text>
+<text x="51.0" y="258.5" style="font:800 8.5px ${F};fill:#7dd3fc;text-anchor:middle;direction:ltr">N</text>
+<text x="69.7" y="258.5" style="font:800 8.5px ${F};fill:#fca5a5;text-anchor:middle;direction:ltr">L</text>
 
 <!-- Bottom Terminal Block TB1 (3x Input Terminals: PE, N, L) -->
 <rect x="27.5" y="264.5" width="51.5" height="23" rx="1.6" fill="url(#psuGreenBlk)" stroke="#052e16" stroke-width="0.8"/>

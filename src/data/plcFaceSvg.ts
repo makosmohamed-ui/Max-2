@@ -20,17 +20,19 @@ export interface PlcFaceOptions {
   doorsOpen?: boolean;
   mcInserted?: boolean;
   sb1232Installed?: boolean;
+  showBusPort?: boolean;
 }
 
 const F = `'Liberation Sans Narrow','Arial Narrow',Arial,sans-serif`;
 
-// Base photo already renders realistic dark recessed lenses; only draw luminous LED glow when ON
+// Base photo already renders realistic dark recessed lenses; draw vivid luminous LED glow when ON
 const plcLamp = (x: number, y: number, on: boolean, c = '#6dff4a') => {
   if (!on) return '';
   return (
-    `<circle cx="${x}" cy="${y}" r="8.2" fill="${c}" opacity=".30"/>` +
-    `<rect x="${x - 5.3}" y="${y - 4.1}" width="10.6" height="8.2" rx="1.2" fill="${c}"/>` +
-    `<rect x="${x - 3.2}" y="${y - 2.2}" width="6.4" height="2.8" rx="0.7" fill="#ffffff" opacity=".62"/>`
+    `<circle cx="${x}" cy="${y}" r="16" fill="${c}" opacity=".38"/>` +
+    `<circle cx="${x}" cy="${y}" r="10.2" fill="${c}" opacity=".68"/>` +
+    `<rect x="${x - 6.2}" y="${y - 4.8}" width="12.4" height="9.6" rx="1.6" fill="${c}" stroke="#ffffff" stroke-opacity=".55" stroke-width="0.9"/>` +
+    `<rect x="${x - 3.6}" y="${y - 2.6}" width="7.2" height="3.2" rx="0.8" fill="#ffffff" opacity=".82"/>`
   );
 };
 
@@ -45,7 +47,11 @@ const SB1232_BLANK =
   `<rect x="350" y="510" width="178" height="66" rx="3" fill="#505b64" opacity=".75"/>` +
   `</g>`;
 
-export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
+export function sm1221ExpansionSvg(
+  powered: boolean,
+  smDi: boolean[],
+  docked = true,
+): string {
   // Exact 1002..1300 x 0..645 coordinates matching Siemens SM 1221 DC (6ES7 221-1BH32-0XB0)
   // Color, matte PBT plastic shading, bevel seams, individual recessed LED windows, and direct silkscreen
   // tuned to match the real Siemens CPU 1215C faceplate photo immediately to its left.
@@ -79,11 +85,21 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
       })
       .join('');
 
-  // Direct matte silkscreen row aligned pixel-for-pixel over each actual screw center (no white sticker boxes!)
-  const silkStrip = (xs: number[], y: number, cols: string[], groupTag?: string) => {
-    const dots =
-      `<circle cx="${xs[0]}" cy="${y - 3.6}" r="2.2" fill="#d9e2e8" opacity=".82"/>` +
-      `<circle cx="${xs[1]}" cy="${y - 3.6}" r="2.2" fill="#d9e2e8" opacity=".82"/>`;
+  // Authentic direct matte silkscreen over all 7 screws (left two dots also illuminate green when I4.0-I4.7 are active)
+  const silkStrip = (
+    xs: number[],
+    y: number,
+    cols: string[],
+    extraOn: [boolean, boolean],
+    groupTag?: string,
+  ) => {
+    const dotLed = (cx: number, active: boolean) =>
+      active
+        ? `<circle cx="${cx}" cy="${y - 3.6}" r="7.5" fill="#6dff4a" opacity=".42"/>` +
+          `<circle cx="${cx}" cy="${y - 3.6}" r="3.4" fill="#6dff4a"/>`
+        : `<circle cx="${cx}" cy="${y - 3.6}" r="2.2" fill="#d9e2e8" opacity=".82"/>`;
+
+    const dots = dotLed(xs[0], extraOn[0]) + dotLed(xs[1], extraOn[1]);
 
     const cells = cols
       .map(
@@ -169,13 +185,32 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `</linearGradient>` +
     `</defs>` +
 
+    // When detached: protruding left-side Siemens backplane bus plug with 10 gold pins ready to slide into CPU
+    (docked
+      ? ''
+      : `<g>` +
+        `<rect x="984" y="294" width="20" height="86" rx="3" fill="#2a333b" stroke="#0f172a" stroke-width="1.2"/>` +
+        `<rect x="987" y="299" width="14" height="76" rx="1.5" fill="#171e24"/>` +
+        Array.from(
+          { length: 8 },
+          (_, pi) =>
+            `<rect x="989" y="${304 + pi * 8.6}" width="10" height="4.2" rx="0.8" fill="#eab308" stroke="#854d0e" stroke-width="0.5"/>`,
+        ).join('') +
+        // Top & bottom mechanical guide tabs
+        `<rect x="992" y="274" width="11" height="16" rx="2" fill="#64748b" stroke="#334155" stroke-width="0.9"/>` +
+        `<rect x="992" y="384" width="11" height="16" rx="2" fill="#64748b" stroke="#334155" stroke-width="0.9"/>` +
+        `</g>`) +
+
     // Main outer housing flush against CPU 1215C at x=1002
-    `<rect x="1002" y="0" width="298" height="645" rx="6" fill="url(#smShell)" stroke="#2c353d" stroke-width="1.4"/>` +
+    `<rect x="1002" y="0" width="298" height="645" rx="${docked ? '2' : '6'}" fill="url(#smShell)" stroke="#2c353d" stroke-width="1.4"/>` +
     // Subtle top molded bevel highlight matching CPU crown
     `<rect x="1005" y="1" width="292" height="5" rx="2" fill="#a2afb9" opacity=".32"/>` +
-    // Left bus docking seam against CPU 1215C
-    `<line x1="1002.6" y1="3" x2="1002.6" y2="642" stroke="#1e252c" stroke-width="1.9"/>` +
+    // Left bus docking seam against CPU 1215C (seamless flush joint when docked + glowing green BUS LED when powered)
+    `<line x1="1002.6" y1="3" x2="1002.6" y2="642" stroke="#1e252c" stroke-width="${docked ? '2.2' : '1.6'}"/>` +
     `<line x1="1004.2" y1="6" x2="1004.2" y2="639" stroke="#9aa7b2" stroke-width=".9" opacity=".42"/>` +
+    (docked
+      ? `<rect x="999.5" y="316" width="5.5" height="40" rx="1.5" fill="${powered ? '#22c55e' : '#475569'}" stroke="#0f172a" stroke-width="0.7"${powered ? ' style="filter:drop-shadow(0 0 5px #22c55e)"' : ''}/>`
+      : '') +
     // Right molded outer edge shadow
     `<line x1="1298.8" y1="6" x2="1298.8" y2="639" stroke="#2f3942" stroke-width="1.2" opacity=".7"/>` +
 
@@ -196,8 +231,8 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<line x1="1050" y1="184" x2="1256" y2="184" stroke="#cbd5e1" stroke-width=".85" opacity=".65"/>` +
     `<text x="1153" y="196" style="font:600 9.8px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr;letter-spacing:.35px">24VDC INPUTS</text>` +
     `<circle cx="1018" cy="144" r="4.6" fill="#44505b" stroke="#85929d" stroke-width=".7"/>` +
-    silkStrip(xsLeft, 152, ['1M', '.0', '.1', '.2', '.3'], 'DI a') +
-    silkStrip(xsRight, 175, ['2M', '.4', '.5', '.6', '.7']) +
+    silkStrip(xsLeft, 152, ['1M', '.0', '.1', '.2', '.3'], [Boolean(smDi[16]), Boolean(smDi[17])], 'DI a') +
+    silkStrip(xsRight, 175, ['2M', '.4', '.5', '.6', '.7'], [Boolean(smDi[18]), Boolean(smDi[19])]) +
     // Top hinge groove (exact match to CPU 1215C y=224)
     `<rect x="1003" y="210" width="296" height="12" fill="#3a454f" opacity=".52"/>` +
     `<line x1="1003" y1="224" x2="1299" y2="224" stroke="#222a32" stroke-width="2.4"/>` +
@@ -212,12 +247,25 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<line x1="1264" y1="258" x2="1264" y2="273" stroke="#cbd5e1" stroke-width=".9" opacity=".75"/>` +
     `<text x="1064" y="286" style="font:600 11px ${F};fill:#e4ebf0;text-anchor:start;direction:ltr">DI a</text>` +
     ledMarksTop +
-    // Molded sliding bus-release latch with subtle bevel shadow
+    // Molded sliding bus-release latch — shifts LEFT (locked with green tab) when docked, RIGHT (unlocked) when detached
     `<rect x="1044" y="319" width="84" height="34" rx="2.5" fill="#2a333b" stroke="#1b2228" stroke-width="1.1"/>` +
-    `<rect x="1047" y="322" width="13" height="28" rx="1.4" fill="url(#smLatch)" stroke="#3e4952" stroke-width=".8"/>` +
-    `<line x1="1051" y1="325" x2="1051" y2="347" stroke="#3c464f" stroke-width="1"/>` +
-    `<line x1="1055.5" y1="325" x2="1055.5" y2="347" stroke="#c8d3dc" stroke-width=".9" opacity=".7"/>` +
-    `<rect x="1061.5" y="322.5" width="63" height="27" rx="1.5" fill="url(#smLatch)" stroke="#424d57" stroke-width=".8"/>` +
+    (docked
+      ? `<rect x="1046.5" y="322" width="13" height="28" rx="1.4" fill="url(#smLatch)" stroke="#3e4952" stroke-width=".8"/>` +
+        `<line x1="1050.5" y1="325" x2="1050.5" y2="347" stroke="#3c464f" stroke-width="1"/>` +
+        `<line x1="1055" y1="325" x2="1055" y2="347" stroke="#c8d3dc" stroke-width=".9" opacity=".7"/>` +
+        `<rect x="1061" y="322.5" width="54" height="27" rx="1.5" fill="url(#smLatch)" stroke="#424d57" stroke-width=".8"/>` +
+        `<rect x="1117" y="323" width="8.5" height="26" rx="1.2" fill="${powered ? '#22c55e' : '#16a34a'}" opacity="${powered ? '0.95' : '0.68'}"/>`
+      : `<rect x="1047" y="323" width="11" height="26" rx="1.2" fill="#f59e0b" opacity="0.72"/>` +
+        `<rect x="1060" y="322" width="13" height="28" rx="1.4" fill="url(#smLatch)" stroke="#3e4952" stroke-width=".8"/>` +
+        `<line x1="1064" y1="325" x2="1064" y2="347" stroke="#3c464f" stroke-width="1"/>` +
+        `<line x1="1068.5" y1="325" x2="1068.5" y2="347" stroke="#c8d3dc" stroke-width=".9" opacity=".7"/>` +
+        `<rect x="1074.5" y="322.5" width="51" height="27" rx="1.5" fill="url(#smLatch)" stroke="#424d57" stroke-width=".8"/>`) +
+    // Subtle Backplane Bus Status Pill below latch
+    (docked
+      ? `<rect x="1044" y="357" width="84" height="16" rx="3" fill="${powered ? '#052e16' : '#1e293b'}" stroke="${powered ? '#22c55e' : '#64748b'}" stroke-width="0.9"/>` +
+        `<text x="1086" y="368.3" style="font:800 8.8px ${F};fill:${powered ? '#86efac' : '#cbd5e1'};text-anchor:middle;direction:ltr">${powered ? 'BUS LOCKED ✓' : 'DOCKED'}</text>`
+      : `<rect x="1044" y="357" width="84" height="16" rx="3" fill="#451a03" stroke="#f59e0b" stroke-width="0.9"/>` +
+        `<text x="1086" y="368.3" style="font:800 8.6px ${F};fill:#fde68a;text-anchor:middle;direction:ltr">UNPLUGGED</text>`) +
     // SM 1221 DC Title (crisp matte white print matching CPU 1215C DC/DC/RLY typography)
     `<text x="1234" y="337" style="font:700 16px ${F};fill:#ecf1f5;text-anchor:middle;direction:ltr">SM 1221</text>` +
     `<text x="1234" y="355" style="font:600 14px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr">DC</text>` +
@@ -240,8 +288,8 @@ export function sm1221ExpansionSvg(powered: boolean, smDi: boolean[]): string {
     `<text transform="rotate(-90 1018 486)" x="1018" y="486" style="font:600 9.4px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr">221-1BH32-0XB0</text>` +
     `<text x="1153" y="466" style="font:600 9.8px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr;letter-spacing:.35px">24VDC INPUTS</text>` +
     `<line x1="1050" y1="470" x2="1256" y2="470" stroke="#cbd5e1" stroke-width=".85" opacity=".65"/>` +
-    silkStrip(xsRight, 486, ['3M', '.0', '.1', '.2', '.3']) +
-    silkStrip(xsLeft, 507, ['4M', '.4', '.5', '.6', '.7'], 'DI b') +
+    silkStrip(xsRight, 486, ['3M', '.0', '.1', '.2', '.3'], [Boolean(smDi[20]), Boolean(smDi[21])]) +
+    silkStrip(xsLeft, 507, ['4M', '.4', '.5', '.6', '.7'], [Boolean(smDi[22]), Boolean(smDi[23])], 'DI b') +
     // Left vertical X12 & X13 markers
     `<text transform="rotate(-90 1017 552)" x="1017" y="552" style="font:600 10.5px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr">X12</text>` +
     `<text transform="rotate(-90 1017 608)" x="1017" y="608" style="font:600 10.5px ${F};fill:#dce4eb;text-anchor:middle;direction:ltr">X13</text>` +
@@ -272,6 +320,7 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
   const p1RxTx = Boolean(opts.p1RxTx);
   const p2Link = Boolean(opts.p2Link);
   const mcInserted = opts.mcInserted !== false;
+  const showBusPort = Boolean(opts.showBusPort);
 
   const sbPocket = (cx: number, cy: number, on: boolean, color = '#6dff4a') =>
     `<rect x="${cx - 6}" y="${cy - 4.8}" width="12" height="9.6" rx="1.2" fill="#232b33" stroke="#3c464f" stroke-width=".75"/>` +
@@ -287,10 +336,19 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
       `<path d="M424 417 L424 402 L512 402 L512 417" fill="none" stroke="#cbd5e1" stroke-width=".95" opacity=".78"/>` +
       `<text x="434" y="415" style="font:600 12px ${F};fill:#e4ebf0;text-anchor:middle;direction:ltr">0</text>`;
     for (let i = 0; i < 4; i++) {
-      // Top row: pocket 0 = DIAG/status (green OK, red on fault), pockets 1..3 unlit dark lenses
-      sbLeds += sbPocket(sbXs[i], 246.1, i === 0 && powered, error ? '#ff4d4d' : '#6dff4a');
-      // Bottom row: pocket 0 = AQ 0 active channel LED (bright green when outputting 0-10V), pockets 1..3 unlit
-      sbLeds += sbPocket(sbXs[i], 428.2, i === 0 && powered && aqActive, '#6dff4a');
+      // Top row: pocket 0 = DIAG, pocket 1 = X19 I1.6, pocket 2 = X19 I1.7
+      const topOn =
+        i === 0
+          ? powered
+          : i === 1
+            ? Boolean(powered && di[14])
+            : i === 2
+              ? Boolean(powered && di[15])
+              : false;
+      sbLeds += sbPocket(sbXs[i], 246.1, topOn, i === 0 && error ? '#ff4d4d' : '#6dff4a');
+      // Bottom row: pocket 0 = AQ 0 active channel, pocket 1 = X19 Q1.2 output
+      const botOn = i === 0 ? powered && aqActive : i === 1 ? Boolean(powered && dq[10]) : false;
+      sbLeds += sbPocket(sbXs[i], 428.2, botOn, '#6dff4a');
     }
   }
 
@@ -333,13 +391,26 @@ export function plcFaceSvg(opts: PlcFaceOptions = {}): string {
     `<text x="119" y="108.5" style="font:700 14.5px ${F};text-anchor:middle;fill:#182026;direction:ltr">${cleanLabel}</text>` +
     `</g>`;
 
+  // Right-side Siemens S7-1200 Backplane Bus expansion socket (visible when no SM module is docked)
+  const busPort = showBusPort
+    ? `<g>` +
+      `<rect x="998" y="294" width="11" height="86" rx="2" fill="#1e252c" stroke="#475569" stroke-width="1"/>` +
+      Array.from(
+        { length: 8 },
+        (_, pi) =>
+          `<rect x="1001" y="${304 + pi * 8.6}" width="5" height="4.2" rx="0.6" fill="#eab308" opacity="0.88"/>`,
+      ).join('') +
+      `</g>`
+    : '';
+
   return (
     `<image href="${PART_PHOTOS.plc1215c}" x="0" y="0" width="1002" height="645" preserveAspectRatio="none"/>` +
+    busPort +
     tagPlate +
     mcBadge +
     (sbInstalled ? sbLeds : SB1232_BLANK) +
     leds +
-    (withExpansion ? sm1221ExpansionSvg(powered, smDi) : '')
+    (withExpansion ? sm1221ExpansionSvg(powered, smDi, true) : '')
   );
 }
 

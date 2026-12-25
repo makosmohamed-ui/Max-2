@@ -54,6 +54,16 @@ export const IVL: Array<[keyof InverterParams, number, number]> = [
   ['P0970', 0, 1],
 ];
 
+export const IV_PARAM_INFO: Record<keyof InverterParams, { name: string; hint: string }> = {
+  P0700: { name: 'مصدر أمر التشغيل', hint: '1 = أزرار الإنفرتر (I/O) · 2 = أطراف التحكم (R2)' },
+  P1000: { name: 'مصدر السرعة', hint: '1 = أسهم الإنفرتر (▲▼) · 2 = إشارة PLC (AI1)' },
+  P1080: { name: 'أقل تردد (Min Hz)', hint: 'الحد الأدنى لسرعة الموتور بالهرتز' },
+  P1082: { name: 'أقصى تردد (Max Hz)', hint: 'الحد الأقصى لسرعة الموتور بالهرتز (الافتراضي 50)' },
+  P1120: { name: 'زمن التسارع (ث)', hint: 'الوقت للوصول من 0 لأقصى تردد' },
+  P1121: { name: 'زمن التباطؤ (ث)', hint: 'الوقت للوقوف من أقصى تردد لـ 0' },
+  P0970: { name: 'ضبط المصنع', hint: 'خليه 1 ودوس OK لإرجاع إعدادات المصنع' },
+};
+
 export function createInitialInverterState(): InverterState {
   return {
     P: { ...IVF, P0700: 2, P1000: 2 },
@@ -584,6 +594,7 @@ export function ivLcd(s: SimState, d: DerivedState): string {
   }
   const ic = (x: number, c: string, on: boolean) =>
     `<text x="${x}" y="181" style="font:700 9px sans-serif;fill:#1d241b;opacity:${on ? 1 : 0.12}">${c}</text>`;
+  const parCode = v.menu === 'par' ? IVL[v.pi][0] : '';
   const ledColor = f ? (Math.floor(Date.now() / 250) % 2 ? '#ef4444' : '#3b0a0a') : '#22c55e';
   return (
     `<rect x="240" y="173" width="7" height="7" fill="${ledColor}"/>` +
@@ -593,8 +604,13 @@ export function ivLcd(s: SimState, d: DerivedState): string {
     ic(104, '◐', d.run || v.hz > 0) +
     ic(120, '↺', false) +
     ic(136, '✋', v.hand) +
+    (v.menu === 'par'
+      ? `<text x="150" y="181" style="font:800 8px monospace;fill:#1d241b;direction:ltr">${v.edit ? `${parCode} EDIT` : 'PARAM'}</text>`
+      : v.hand
+        ? `<text x="150" y="181" style="font:800 8px monospace;fill:#1d241b;direction:ltr">HAND</text>`
+        : '') +
     `<text x="205" y="214" style="text-anchor:end;direction:ltr;font:700 33px monospace;fill:#1d241b">${t}</text>` +
-    `<text x="205" y="226" style="text-anchor:end;font:700 9px sans-serif;fill:#1d241b">${u}</text>`
+    `<text x="205" y="226" style="text-anchor:end;font:700 9px sans-serif;fill:#1d241b">${v.menu === 'par' ? (v.edit ? '▲▼ · OK' : 'OK EDIT') : u}</text>`
   );
 }
 
@@ -613,7 +629,7 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
   if (!d.f2) return ['bad', 'مفيش 24 فولت بعد الباور سبلاي: فيوز F2 فاصل.', 'panel', 'f2'];
   if (!d.plcPow) return ['bad', 'الـ PLC فاصل كهرباء: افحص سلك تغذية +24 (L+) أو 024 (M) عند الـ PLC.', 'panel', 'plc'];
   if (s.panel.plcMcRemoved) return ['bad', 'كارت الميموري MC منزوع من الـ PLC (X50) — ركّبه من شاشة الـ PLC لتشغيل البرنامج.', 'panel', 'plc'];
-  if (s.panel.plcStop) return ['warn', 'الـ PLC في وضع STOP. افتح شاشة S7-1200 لوضعه في RUN.', 'panel', 'plc'];
+  if (s.panel.plcStop) return ['warn', 'الـ PLC في وضع STOP. اضغط على الـ PLC لتحويله إلى RUN.', 'panel', 'plc'];
   const e = stNums(s, (x) => x.es);
   if (e) {
     return ['bad', `طوارئ مضغوطة في ستيشن ${e}. فكّها.`, 'line', `st${s.sts.findIndex((x) => x.es) + 1}`];
@@ -698,6 +714,16 @@ export function diag(s: SimState, d: DerivedState): DiagTuple {
   }
   if (d.run && loadOpen(s)) {
     return ['bad', 'الإنفرتر مطلّع أمر تشغيل بس في طرف مقطوع من U/V/W: افحص كابل الموتور وروزيتا X1.', 'panel', 'x1'];
+  }
+  if (s.iv.hand || s.iv.P.P0700 === 1) {
+    return [
+      'warn',
+      d.run
+        ? `الإنفرتر شغّال يدوي (HAND) على ${s.iv.hz.toFixed(1)} Hz — متجاهل إشارة الـ PLC (R2).`
+        : 'الإنفرتر في الوضع اليدوي (HAND) — متجاهل إشارة الـ PLC (R2). شغّل من زر I على الإنفرتر أو ارجع AUTO بـ M+OK.',
+      'panel',
+      'inv',
+    ];
   }
   const h = stNums(s, (x) => x.p === 0);
   return [
@@ -1667,10 +1693,10 @@ export function meta(s: SimState, rawKey: string): InfoMeta | null {
     x1: ['ترمنالات X1', 'روزتة ترمنالات مجمعة بالكامل فوق (رمادي إشارات، أزرق نيوترال، أخضر/أصفر أرضي)', 'نقطة التجميع الوحيدة بين الكابلات الخارجة من فوق وأجهزة اللوحة.', 'الكابلات العلوية (#1–#11)', 'الـ PLC والريليهات والتغذية والسويتش', ''],
     sock: ['بريزة القضيب SK-1', 'بريزة DIN 220 فولت بلمبة بيان', 'بتغذي شاحن الكمبيوتر.', '220 فولت عن طريق R1', 'شاحن الكمبيوتر', onoff(d.v, 'فيها كهربا', 'مفيش')],
     hh: ['زرار الرئيسية ⌂', 'شاشة لمس Siemens KTP400', 'يرجّعك للشاشة الرئيسية.', '', '', ''],
-    hS: ['زرار الإعدادات ⚙', 'شاشة لمس Siemens KTP400', 'يفتح الإعدادات والدخول بكلمة السر (1234).', '', '', ''],
+    hS: ['زرار الإعدادات ⚙', 'شاشة لمس Siemens KTP400', 'يفتح دخول الصيانة والهندسية (Admin) بكلمة السر (1234) لإعدادات الشاشة الداخلية.', '', '', ''],
     hT: ['زرار التارجت', 'شاشة لمس Siemens KTP400', 'يفتح شاشة التارجت: المطلوب والمتعمل والفرق.', '', '', ''],
     hr: ['زرار Reset Target', 'شاشة لمس Siemens KTP400', 'ريست: بيصفّر العدّاد وأوقات وقوف الستيشنات.', '', '', ''],
-    hL: ['زرار Login', 'شاشة لمس Siemens KTP400', 'دخول الأدمن بالباسورد (1234).', '', '', ''],
+    hL: ['زرار Login', 'شاشة لمس Siemens KTP400', 'دخول الصيانة والهندسية (Admin) بالباسورد (1234).', '', '', ''],
     fk1: ['زرار F1', 'شاشة لمس Siemens KTP400', 'يرجّع للرئيسية.', '', '', ''],
     fk2: ['زرار F2', 'شاشة لمس Siemens KTP400', 'يفتح شاشة السرعة (زمن اللفة بالدقيقة).', '', '', ''],
     fk3: ['زرار F3', 'شاشة لمس Siemens KTP400', 'زرار وظائف إضافي.', '', '', ''],

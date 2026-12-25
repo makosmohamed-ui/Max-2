@@ -14,6 +14,7 @@ class IndustrialAudioEngine {
   private motorOscMain: OscillatorNode | null = null;
   private motorOscSub: OscillatorNode | null = null;
   private motorOscVfd: OscillatorNode | null = null;
+  private motorVfdGain: GainNode | null = null;
   private motorFilter: BiquadFilterNode | null = null;
   private motorFanSource: AudioBufferSourceNode | null = null;
   private motorFanFilter: BiquadFilterNode | null = null;
@@ -173,14 +174,15 @@ class IndustrialAudioEngine {
     this.motorOscMain = oscMain;
     this.motorOscSub = oscSub;
     this.motorOscVfd = oscVfd;
+    this.motorVfdGain = vfdGain;
     this.motorFilter = lp;
     this.motorFanSource = fanSrc;
     this.motorFanFilter = fanFilter;
     this.motorFanGain = fanGain;
   }
 
-  // Smoothly tracks inverter frequency (Hz) to produce realistic motor hum & fan swoosh
-  setMotorHz(hz: number, paused = false): void {
+  // Smoothly tracks motor frequency (Hz) to produce realistic 3-phase induction hum & fan swoosh
+  setMotorHz(hz: number, paused = false, isVfd = true): void {
     try {
       const clamped = Math.max(0, Math.min(60, hz));
       if (!this.enabled || paused || clamped <= 0.3) {
@@ -196,6 +198,7 @@ class IndustrialAudioEngine {
         !this.motorOscMain ||
         !this.motorOscSub ||
         !this.motorOscVfd ||
+        !this.motorVfdGain ||
         !this.motorFilter ||
         !this.motorFanFilter ||
         !this.motorFanGain
@@ -205,16 +208,21 @@ class IndustrialAudioEngine {
 
       const now = ctx.currentTime;
       const ratio = clamped / 50; // 0..1.2
-      const baseFreq = 42 + clamped * 2.15; // ~43Hz crawl up to ~150Hz at 50Hz
-      const targetGain = Math.min(0.068, 0.018 + ratio * 0.042);
+      // Direct 50Hz mains 4-pole induction motor (~100Hz magnetic hum + 50Hz rotor body + cooling fan);
+      // VFD-driven motor tracks inverter frequency smoothly with subtle carrier whine.
+      const baseFreq = isVfd ? 42 + clamped * 2.15 : 100;
+      const targetGain = isVfd
+        ? Math.min(0.068, 0.018 + ratio * 0.042)
+        : 0.056;
 
       this.motorActive = true;
       this.motorOscMain.frequency.setTargetAtTime(baseFreq, now, 0.09);
       this.motorOscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.09);
       this.motorOscVfd.frequency.setTargetAtTime(340 + clamped * 15, now, 0.1);
-      this.motorFilter.frequency.setTargetAtTime(160 + ratio * 280, now, 0.1);
-      this.motorFanFilter.frequency.setTargetAtTime(280 + ratio * 460, now, 0.12);
-      this.motorFanGain.gain.setTargetAtTime(0.08 + ratio * 0.24, now, 0.12);
+      this.motorVfdGain.gain.setTargetAtTime(isVfd ? 0.08 : 0.0001, now, 0.08);
+      this.motorFilter.frequency.setTargetAtTime(isVfd ? 160 + ratio * 280 : 320, now, 0.1);
+      this.motorFanFilter.frequency.setTargetAtTime(isVfd ? 280 + ratio * 460 : 620, now, 0.12);
+      this.motorFanGain.gain.setTargetAtTime(isVfd ? 0.08 + ratio * 0.24 : 0.34, now, 0.12);
       this.motorMasterGain.gain.setTargetAtTime(targetGain, now, 0.11);
     } catch {
       // No-op
@@ -247,6 +255,7 @@ class IndustrialAudioEngine {
     this.motorOscMain = null;
     this.motorOscSub = null;
     this.motorOscVfd = null;
+    this.motorVfdGain = null;
     this.motorFilter = null;
     this.motorFanSource = null;
     this.motorFanFilter = null;
@@ -380,6 +389,95 @@ class IndustrialAudioEngine {
       const ctx = this.getReadyContext();
       if (!ctx) return;
       this.playFilteredNoise(ctx, ctx.currentTime, 0.02, 2700, 2.8, 0.08);
+    } catch {
+      // No-op
+    }
+  }
+
+  // Short crisp digital multimeter continuity beep (2400 Hz)
+  playContinuityBeep(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2420, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.065, t + 0.008);
+      gain.gain.setValueAtTime(0.06, t + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.19);
+    } catch {
+      // No-op
+    }
+  }
+
+  // Urgent industrial overvoltage / burn-danger alarm (electric crackle + 3 alternating siren pulses)
+  playOvervoltageAlarm(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+
+      // Brief electrical arc / spark crackle
+      this.playFilteredNoise(ctx, t, 0.09, 2600, 1.4, 0.14);
+
+      const pulses: Array<[number, number, number]> = [
+        [0.03, 0.16, 1480],
+        [0.21, 0.16, 980],
+        [0.39, 0.22, 1480],
+      ];
+      for (const [offset, dur, freq] of pulses) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t + offset);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(3200, t + offset);
+        gain.gain.setValueAtTime(0.0001, t + offset);
+        gain.gain.linearRampToValueAtTime(0.09, t + offset + 0.012);
+        gain.gain.setValueAtTime(0.085, t + offset + dur - 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + dur);
+        osc.connect(lp);
+        lp.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t + offset);
+        osc.stop(t + offset + dur + 0.02);
+      }
+    } catch {
+      // No-op
+    }
+  }
+
+  // Soft two-note caution chime for non-destructive undervoltage / wrong voltage warnings
+  playWarningTone(): void {
+    try {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const notes: Array<[number, number, number]> = [
+        [0, 0.13, 880],
+        [0.15, 0.16, 660],
+      ];
+      for (const [offset, dur, freq] of notes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t + offset);
+        gain.gain.setValueAtTime(0.0001, t + offset);
+        gain.gain.linearRampToValueAtTime(0.075, t + offset + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t + offset);
+        osc.stop(t + offset + dur + 0.02);
+      }
     } catch {
       // No-op
     }
@@ -524,6 +622,40 @@ class IndustrialAudioEngine {
       // No-op
     }
     this.activeBuzzerGain = null;
+  }
+
+  /** Realistic mechanical Siemens S7-1200 backplane slide-bus snap-lock / release click */
+  playDockSnap(locked: boolean): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      // Plastic slide scrape + snap click
+      this.playFilteredNoise(ctx, now, locked ? 0.048 : 0.036, locked ? 1950 : 1450, 2.2, locked ? 0.12 : 0.08);
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      if (locked) {
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(1380, now + 0.022);
+        osc.frequency.exponentialRampToValueAtTime(280, now + 0.075);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.16, now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      } else {
+        osc.frequency.setValueAtTime(760, now);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.055);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.11, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      }
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.095);
+    } catch {
+      // No-op
+    }
   }
 }
 

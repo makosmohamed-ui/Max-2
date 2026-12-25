@@ -36,6 +36,7 @@ export const PART_PHOTOS = {
   vns_s: asset('assets/parts/vns_s.webp'),
   swm: asset('assets/parts/swm.webp'),
   swm_s: asset('assets/parts/swm_s.webp'),
+  motor3ph: asset('assets/parts/motor_3ph.webp'),
 } as const;
 
 export type PartPhotoId = keyof typeof PART_PHOTOS;
@@ -65,6 +66,7 @@ export const PART_DIMS: Record<string, { w: number; h: number }> = {
   pcm: { w: 697, h: 232 },
   vns: { w: 300, h: 399 },
   swm: { w: 240, h: 487 },
+  motor3ph: { w: 344, h: 440 },
 };
 
 export function partImage(id: string, scale = 1, lod = ''): string {

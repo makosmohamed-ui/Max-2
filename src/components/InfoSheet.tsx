@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BookOpen, Scissors, Unplug, X } from 'lucide-react';
+import { BookOpen, FileCode2, Play, Scissors, Unplug, X } from 'lucide-react';
 import { PC_REAL_PHOTOS } from '../assets/mediaMap';
 import { psuFaceSvg } from '../data/psuFaceSvg';
 import type { DerivedState, InfoMeta, SimState } from '../types/sim';
@@ -15,6 +15,7 @@ interface InfoSheetProps {
   onToggleWireCut?: (wireId: number) => void;
   onOpenPlcBook?: () => void;
   onOpenPlcRef?: () => void;
+  onTogglePlcStop?: () => void;
   onOpenInvBook?: () => void;
   onOpenK1Book?: () => void;
   onOpenRelayBook?: () => void;
@@ -24,6 +25,7 @@ interface InfoSheetProps {
   onOpenMotBook?: () => void;
   onOpenPullBook?: () => void;
   onOpenHmiBook?: () => void;
+  onOpenHmiProgram?: () => void;
   onClose: () => void;
   title?: string;
   children?: React.ReactNode;
@@ -39,6 +41,7 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
   onToggleWireCut,
   onOpenPlcBook,
   onOpenPlcRef,
+  onTogglePlcStop,
   onOpenInvBook,
   onOpenK1Book,
   onOpenRelayBook,
@@ -48,6 +51,7 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
   onOpenMotBook,
   onOpenPullBook,
   onOpenHmiBook,
+  onOpenHmiProgram,
   onClose,
   title,
   children,
@@ -161,11 +165,11 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
               <button
                 type="button"
                 onClick={onOpenPlcBook}
-                title="شاشة TIA Online وفحص S7-1200 + SB 1232 AQ"
-                className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-teal-400/60 bg-teal-500/15 px-2.5 text-xs font-extrabold text-teal-200 transition hover:border-teal-300 hover:bg-teal-500/25"
+                title="عرض صفحة برنامج اللدر Main [OB1] بالشرح"
+                className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 px-2.5 text-xs font-extrabold text-emerald-200 transition hover:border-emerald-300 hover:bg-emerald-500/25"
               >
-                <BookOpen className="h-4 w-4 text-teal-300" />
-                <span>TIA Online / S7-1200</span>
+                <FileCode2 className="h-4 w-4 text-emerald-300" />
+                <span>صفحة اللدر (OB1)</span>
               </button>
             )}
             {activeKey === 'mot' && onOpenMotBox && (
@@ -209,6 +213,17 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
               >
                 <BookOpen className="h-4 w-4 text-cyan-300" />
                 <span>مرجع الشاشة</span>
+              </button>
+            )}
+            {activeKey === 'hmi' && onOpenHmiProgram && (
+              <button
+                type="button"
+                onClick={onOpenHmiProgram}
+                title="عرض صفحة برنامج الشاشة KTP400 وربطها بالـ PLC"
+                className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 px-2.5 text-xs font-extrabold text-emerald-200 transition hover:border-emerald-300 hover:bg-emerald-500/25"
+              >
+                <FileCode2 className="h-4 w-4 text-emerald-300" />
+                <span>برنامج الشاشة (HMI)</span>
               </button>
             )}
           </div>
@@ -258,6 +273,16 @@ export const InfoSheet: React.FC<InfoSheetProps> = ({
             <p className="mt-2 mb-0 text-xs leading-6 text-slate-300">
               CPU <bdi dir="ltr">S7-1200 1215C</bdi> + وحدة التوسعة <bdi dir="ltr">SM 1221 DC</bdi>: كارت الإشارة <bdi dir="ltr">SB 1232 AQ</bdi> (<bdi dir="ltr" className="font-mono-tech text-cyan-300">{derived.aqVolts.toFixed(2)}V</bdi>) والتوسعة برصتين روزتات <bdi dir="ltr">X10/X11</bdi> فوق (<bdi dir="ltr">1M .0–.3 / 2M .4–.7</bdi>) و<bdi dir="ltr">X12/X13</bdi> تحت (<bdi dir="ltr">3M .0–.3 / 4M .4–.7</bdi>).
             </p>
+            {simState?.panel.plcStop && derived.plcPow && onTogglePlcStop && (
+              <button
+                type="button"
+                onClick={onTogglePlcStop}
+                className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/60 bg-emerald-600/25 px-3 text-xs font-extrabold text-emerald-100 transition hover:bg-emerald-600/40"
+              >
+                <Play className="h-4 w-4 text-emerald-300" />
+                <span>الـ PLC في وضع STOP — اضغط هنا لتحويله إلى RUN</span>
+              </button>
+            )}
           </div>
         )}
 

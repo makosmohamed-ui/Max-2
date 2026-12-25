@@ -22,14 +22,16 @@ import type {
   AdvisorSimFault,
   AdvisorSimSnapshot,
 } from '../types/faultAdvisor';
-import type { FaultCode, InfoMeta, RelayKey, SimState, SimViewId } from '../types/sim';
+import type { FaultCode, InfoMeta, InverterParams, RelayKey, SimState, SimViewId } from '../types/sim';
 import {
   ADMIN_PASSWORD,
   createInitialSimState,
   derive,
   diag,
   getWireTraceSummary,
+  IV_PARAM_INFO,
   ivKey,
+  IVL,
   ivStep,
   limHit,
   loadOpen,
@@ -59,8 +61,11 @@ import { PowerSupplyReferenceModal } from './PowerSupplyReferenceModal';
 import { PullCordReferenceModal } from './PullCordReferenceModal';
 import { RelayLiveCard } from './RelayLiveCard';
 import { RelayReferenceModal } from './RelayReferenceModal';
-const S71200Modal = lazy(() =>
-  import('./S71200Modal').then((m) => ({ default: m.S71200Modal })),
+const KooshaLadderModal = lazy(() =>
+  import('./KooshaLadderModal').then((m) => ({ default: m.KooshaLadderModal })),
+);
+const KooshaHmiProgramModal = lazy(() =>
+  import('./KooshaHmiProgramModal').then((m) => ({ default: m.KooshaHmiProgramModal })),
 );
 const FaultAdvisorModal = lazy(() =>
   import('./FaultAdvisorModal').then((m) => ({ default: m.FaultAdvisorModal })),
@@ -249,6 +254,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   const [motorModalTab, setMotorModalTab] = useState<MotorModalTab>('wiring');
   const [showPullBook, setShowPullBook] = useState(false);
   const [showHmiBook, setShowHmiBook] = useState(false);
+  const [showHmiProgram, setShowHmiProgram] = useState(false);
   const [showFaultAdvisor, setShowFaultAdvisor] = useState(false);
   const [faultAdvisorLoaded, setFaultAdvisorLoaded] = useState(false);
   const [advisorHighlight, setAdvisorHighlight] = useState<{
@@ -313,6 +319,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   const camRef = useRef<CamBox>(cam);
   camRef.current = cam;
   const ptsRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const lastPointerAtRef = useRef<number>(0);
+  const lodOverviewRef = useRef<boolean>(true);
   const gestureRef = useRef<{
     moved: number;
     key: string | null;
@@ -532,6 +540,10 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
   const fitView = useCallback(
     (viewId: SimViewId, doorOpen?: boolean) => {
+      ptsRef.current.clear();
+      gestureRef.current.moved = 0;
+      gestureRef.current.held = false;
+      gestureRef.current.pinched = false;
       cancelGpuTransform();
       const v = SIM_VIEWS[viewId];
       const w = viewId === 'panel' && !(doorOpen ?? simRef.current.showDoorBack) ? 1100 : v.w;
@@ -827,6 +839,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
       if (document.hidden) return;
       const cur = simRef.current;
       if (cur.paused) return;
+      // Avoid triggering heavy full-panel SVG reparses mid-pan/pinch gesture
+      if (cur.view === 'panel' && panGpuRef.current?.active) return;
 
       // Fast pre-check: reuse cached derivedRef and skip React setSim dispatch when quiescent
       const dCur = derivedRef.current;
@@ -930,6 +944,9 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   }, []);
 
   const openInfoForKey = useCallback((rawKey: string) => {
+    ptsRef.current.clear();
+    gestureRef.current.moved = 0;
+    gestureRef.current.pinched = false;
     if (rawKey === 'r1' || rawKey === 'r2' || rawKey === 'r3' || rawKey === 'r4') {
       setSheetMeta(null);
       setSheetKey(null);
@@ -1196,8 +1213,107 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         const names = ['التردد (Hz)', 'الجهد (V)', 'التيار (A)', 'جهد DC Bus', 'التردد المطلوب'];
         const nextDi = (cur.iv.di + 1) % 5;
         showToast(`INV-1: عرض ${names[nextDi]}`);
+      } else if (k === 'ihand') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: وصّل الكهرباء للإنفرتر (K1 و F1) الأول عشان تغيّر لـ HAND', true);
+          return;
+        }
+        const nextHand = !cur.iv.hand;
+        showToast(
+          nextHand
+            ? 'INV-1: وضع يدوي (HAND) — متجاهل إشارة الـ PLC، التشغيل من زرار I فقط'
+            : 'INV-1: وضع تلقائي (AUTO) — التشغيل والسرعة من الـ PLC',
+          nextHand,
+        );
+      } else if (k === 'ii') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: الإنفرتر مفصول عن الكهرباء', true);
+          return;
+        }
+        const isManual = cur.iv.hand || cur.iv.P.P0700 === 1;
+        showToast(
+          isManual
+            ? 'INV-1: تشغيل يدوي (زرار I)'
+            : 'INV-1: الإنفرتر في وضع AUTO — دوس M+OK للتحويل لـ HAND الأول',
+          !isManual,
+        );
+      } else if (k === 'io') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: الشاشة مطفية — وصّل الكهرباء (المفتاح العمومي + K1 + F1) الأول', true);
+          return;
+        }
+        if (cur.iv.hand || cur.iv.P.P0700 === 1) {
+          showToast('INV-1: إيقاف يدوي (زرار O)');
+        }
+      } else if (k === 'im') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: الشاشة مطفية — وصّل الكهرباء (المفتاح العمومي + K1 + F1) الأول', true);
+          return;
+        }
+        const vCur = cur.iv;
+        const pKey = IVL[vCur.pi][0];
+        const info = IV_PARAM_INFO[pKey];
+        if (vCur.edit) {
+          showToast(`INV-1: إلغاء تعديل ${pKey} (رجعت ${vCur.eb})`);
+        } else if (vCur.menu === 'disp') {
+          showToast(`INV-1: قائمة البارامترات — ${pKey} (${info.name}) = ${vCur.P[pKey]} · ▲▼ للتقليب و OK للتعديل`);
+        } else {
+          showToast('INV-1: الخروج لشاشة العرض');
+        }
+      } else if (k === 'iok') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: الشاشة مطفية — وصّل الكهرباء (المفتاح العمومي + K1 + F1) الأول', true);
+          return;
+        }
+        const vCur = cur.iv;
+        if (vCur.menu === 'disp') {
+          const names = ['التردد (Hz)', 'الجهد (V)', 'التيار (A)', 'جهد DC Bus', 'التردد المطلوب'];
+          const nextDi = (vCur.di + 1) % 5;
+          showToast(`INV-1: عرض ${names[nextDi]} (لدخول البارامترات دوس M)`);
+        } else {
+          const pKey = IVL[vCur.pi][0];
+          const info = IV_PARAM_INFO[pKey];
+          if (!vCur.edit) {
+            showToast(`INV-1: تعديل ${pKey} (${info.name}) = ${vCur.P[pKey]} — غيّر بـ ▲▼ ثم OK للحفظ`);
+          } else if (pKey === 'P0970' && vCur.P.P0970 === 1) {
+            showToast('INV-1: تم إعادة ضبط المصنع (P0700=1، P1000=1، P1082=50)');
+          } else {
+            showToast(`INV-1: تم حفظ ${pKey} = ${vCur.P[pKey]} (${info.name})`);
+          }
+        }
+      } else if (k === 'up' || k === 'dn') {
+        if (!dCur.inv || cur.f === 'inv') {
+          showToast('INV-1: الشاشة مطفية — وصّل الكهرباء (المفتاح العمومي + K1 + F1) الأول', true);
+          return;
+        }
+        const vCur = cur.iv;
+        const dir = k === 'up' ? 1 : -1;
+        if (vCur.menu === 'disp') {
+          if (vCur.hand || vCur.P.P1000 === 1) {
+            const nextMop = Math.max(0, Math.min(vCur.P.P1082, +(vCur.mop + dir * 0.5).toFixed(2)));
+            showToast(`INV-1: التردد اليدوي ${nextMop} Hz`);
+          } else {
+            showToast('INV-1: السرعة من الـ PLC — دوس أيقونة اليد (M+OK) تحت M و OK للتحويل لـ HAND', true);
+          }
+        } else if (!vCur.edit) {
+          const nextPi = (vCur.pi + dir + IVL.length) % IVL.length;
+          const pKey = IVL[nextPi][0];
+          const info = IV_PARAM_INFO[pKey];
+          showToast(`INV-1: ${pKey} (${info.name}) = ${vCur.P[pKey]} — دوس OK للتعديل`);
+        } else {
+          const [pKey, lo, hi] = IVL[vCur.pi];
+          const nextVal = Math.max(lo, Math.min(hi, vCur.P[pKey] + dir));
+          showToast(`INV-1: ${pKey} ← ${nextVal} (دوس OK للحفظ)`);
+        }
       } else if (k === 'plc') {
-        setShowPlcBook(true);
+        const plcStateText = !dCur.plcPow
+          ? 'الـ PLC: طافي (مفيش 24V)'
+          : cur.panel.plcMcRemoved
+            ? 'الـ PLC: ERROR (كارت الميموري MC منزوع)'
+            : cur.panel.plcStop
+              ? 'الـ PLC: متوقف (STOP) — ضغطة طويلة للتفاصيل وتحويله لـ RUN'
+              : `الـ PLC: RUN · خرج السرعة ${dCur.aqVolts.toFixed(2)}V · أمر الإنفرتر Q0.1 ${dCur.qs[1] ? 'ON' : 'OFF'} (ضغطة طويلة للتفاصيل واللدر)`;
+        showToast(plcStateText, !dCur.plcRun);
         return;
       } else if (k === 'plg') {
         const nextOut = !cur.panel.plugOut;
@@ -1348,13 +1464,23 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             next.hs = 'spd';
             next.kp = null;
           }
-          if (k === 'kpS' && hmiPlcOnline) next.kp = { t: 'spd', v: '' };
-          if (k === 'kpT' && hmiPlcOnline) next.kp = { t: 'tgt', v: '' };
+          if (k === 'kpS' || k === 'kpT') {
+            if (hmiPlcOnline) {
+              next.kp = { t: k === 'kpS' ? 'spd' : 'tgt', v: '' };
+            } else {
+              showToast('لا يوجد اتصال PROFINET مع الـ PLC (NO PLC)');
+            }
+          }
           if (k === 'hL') next.kp = { t: 'pw', v: '' };
 
           if (next.kp) {
             if (/^kd[0-9.]$/.test(k) && next.kp.v.length < 6) {
-              next.kp = { ...next.kp, v: next.kp.v + k[2] };
+              const ch = k[2];
+              const allowChar =
+                ch !== '.' || (next.kp.t === 'spd' && !next.kp.v.includes('.'));
+              if (allowChar) {
+                next.kp = { ...next.kp, v: next.kp.v + ch };
+              }
             } else if (k === 'kb') {
               next.kp = { ...next.kp, v: next.kp.v.slice(0, -1) };
             } else if (k === 'kx') {
@@ -1384,17 +1510,31 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
             }
           }
 
-          if (k === 'hS') next.hs = 'set';
-          if (k === 'hT') next.hs = 'tgt';
+          if (k === 'hS') {
+            next.hs = 'set';
+            next.kp = null;
+            next.pwBad = false;
+          }
+          if (k === 'hT') {
+            next.hs = 'tgt';
+            next.kp = null;
+            next.pwBad = false;
+          }
+          if (k === 'hr') {
+            if (!hmiPlcOnline) {
+              showToast('لا يوجد اتصال PROFINET مع الـ PLC (NO PLC)');
+            } else if (!dPrev.plcRun) {
+              showToast('الـ PLC في وضع STOP — حوّله إلى RUN لتنفيذ Reset Target');
+            } else {
+              next.count = 0;
+              next.stt = Array(16).fill(0);
+            }
+          }
           if (hmiPlcOnline) {
             if (k === 'hu') next.spd = Math.min(100, next.spd + 1);
             if (k === 'hd') next.spd = Math.max(10, next.spd - 1);
             if (k === 'gu') next.tgt += 1;
             if (k === 'gd') next.tgt = Math.max(0, next.tgt - 1);
-            if (k === 'hr') {
-              next.count = 0;
-              next.stt = Array(16).fill(0);
-            }
           }
         }
 
@@ -1544,7 +1684,14 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     () => computeOverscanBox(cam, stageMetrics),
     [cam, stageMetrics],
   );
-  const isLodOverview = activeOverscan.vis.w > 420;
+  // Hysteresis prevents rapid LOD flipping (full SVG reparsing) when zooming near the 420px boundary
+  const visW = activeOverscan.vis.w;
+  if (visW > 460) {
+    lodOverviewRef.current = true;
+  } else if (visW < 360) {
+    lodOverviewRef.current = false;
+  }
+  const isLodOverview = lodOverviewRef.current;
 
   // Structural signature excludes clock ticks (t) & continuous motion (mot/pos) — line view animates smoothly at 60 FPS via direct DOM
   const structKey = useMemo(() => {
@@ -1696,7 +1843,8 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
     if (clk.rafId !== null) return;
     clk.lastNow = performance.now();
-    const tick = () => {
+    let lastDrawAt = 0;
+    const tick = (now: number) => {
       const stillFlows = flowBucketsRef.current.length > 0;
       const stillLine = simRef.current.view === 'line' && motionAnchorRef.current.moving;
       if (
@@ -1708,8 +1856,15 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         clk.lastNow = 0;
         return;
       }
-      if (stillFlows) drawFlowFrame(true);
-      if (stillLine) stepLineMotionDom(performance.now());
+      if (stillFlows) {
+        const isMobilePanel =
+          simRef.current.view === 'panel' && stageMetricsRef.current.sw <= 768;
+        if (!isMobilePanel || now - lastDrawAt >= 33) {
+          lastDrawAt = now;
+          drawFlowFrame(true);
+        }
+      }
+      if (stillLine) stepLineMotionDom(now);
       clk.rafId = window.requestAnimationFrame(tick);
     };
     clk.rafId = window.requestAnimationFrame(tick);
@@ -1719,17 +1874,32 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
   syncFlowLoopRef.current = syncFlowLoop;
 
   useEffect(() => {
-    const onVis = () => syncFlowLoopRef.current();
+    const resetStuckTouch = () => {
+      ptsRef.current.clear();
+      if (panGpuRef.current?.active) {
+        commitGpuTransform(true);
+      }
+      gestureRef.current.moved = 0;
+      gestureRef.current.held = false;
+      gestureRef.current.pinched = false;
+      releaseTouch();
+    };
+    const onVis = () => {
+      if (document.hidden) resetStuckTouch();
+      syncFlowLoopRef.current();
+    };
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', resetStuckTouch);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', resetStuckTouch);
       const clk = flowClockRef.current;
       if (clk.rafId !== null) {
         window.cancelAnimationFrame(clk.rafId);
         clk.rafId = null;
       }
     };
-  }, []);
+  }, [commitGpuTransform, releaseTouch]);
 
   useEffect(() => {
     motionAnchorRef.current = {
@@ -1755,6 +1925,7 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
     const srcFlows = svgEl.querySelectorAll<SVGPathElement>('[data-flow]');
     const bucketMap = new Map<string, FlowBucket>();
     let baseInv: DOMMatrix | null | undefined;
+    const relMatrixCache = new WeakMap<Element, DOMMatrix | null>();
 
     for (let i = 0; i < srcFlows.length; i++) {
       const src = srcFlows[i];
@@ -1780,18 +1951,24 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
       const subPath = new Path2D(dStr);
       const parentG = src.parentElement;
-      if (parentG && parentG.closest('[transform]')) {
-        if (baseInv === undefined) {
-          const baseCtm = svgEl.getCTM();
-          baseInv = baseCtm ? baseCtm.inverse() : null;
-        }
-        const elCtm = (parentG as unknown as SVGGraphicsElement).getCTM?.();
-        if (baseInv && elCtm) {
-          const rel = baseInv.multiply(elCtm);
-          bucket.path.addPath(subPath, rel);
+      let rel: DOMMatrix | null = null;
+      if (parentG) {
+        if (relMatrixCache.has(parentG)) {
+          rel = relMatrixCache.get(parentG) ?? null;
         } else {
-          bucket.path.addPath(subPath);
+          if (parentG.closest('[transform]')) {
+            if (baseInv === undefined) {
+              const baseCtm = svgEl.getCTM();
+              baseInv = baseCtm ? baseCtm.inverse() : null;
+            }
+            const elCtm = (parentG as unknown as SVGGraphicsElement).getCTM?.();
+            rel = baseInv && elCtm ? baseInv.multiply(elCtm) : null;
+          }
+          relMatrixCache.set(parentG, rel);
         }
+      }
+      if (rel) {
+        bucket.path.addPath(subPath, rel);
       } else {
         bucket.path.addPath(subPath);
       }
@@ -1839,10 +2016,49 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         ? 'border-[#e59a4b]/45 bg-[#201911] text-[#f3c388]'
         : 'border-white/[0.08] bg-[#101826] text-slate-200';
 
+  const handleTrainerSync = useCallback(
+    (st: { hand: boolean; hrun: boolean; hz: number; params: InverterParams }) => {
+      setSim((prev) => {
+        const sameParams = (Object.keys(st.params) as Array<keyof InverterParams>).every(
+          (k) => prev.iv.P[k] === st.params[k],
+        );
+        if (
+          prev.iv.hand === st.hand &&
+          prev.iv.bop === st.hrun &&
+          prev.iv.mop === st.hz &&
+          sameParams
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          iv: {
+            ...prev.iv,
+            hand: st.hand,
+            bop: st.hrun,
+            mop: st.hz,
+            P: { ...st.params },
+          },
+        };
+      });
+    },
+    [],
+  );
+
   if (showTrainer) {
     return (
       <InverterTrainer
-        initialState={{ pw: derived.inv, r2: derived.r2, aq: sim.spd / 10 }}
+        initialState={{
+          pw: derived.inv,
+          r2: derived.r2,
+          aq: derived.aqVolts,
+          hand: sim.iv.hand,
+          hrun: sim.iv.bop,
+          hz: sim.iv.mop,
+          f: sim.iv.hz,
+          params: sim.iv.P,
+        }}
+        onSyncMode={handleTrainerSync}
         onBack={() => setShowTrainer(false)}
       />
     );
@@ -2051,6 +2267,19 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
               const el = svgRef.current;
               if (!el) return;
               const pts = ptsRef.current;
+              const now = performance.now();
+              // Purge orphaned pointers (e.g., if a modal/OS gesture interrupted a prior touch)
+              if (
+                pts.size > 0 &&
+                (e.pointerType === 'mouse' ||
+                  (e.isPrimary && now - lastPointerAtRef.current > 1800))
+              ) {
+                pts.clear();
+                if (panGpuRef.current?.active) {
+                  commitGpuTransform(true);
+                }
+              }
+              lastPointerAtRef.current = now;
               if (panGpuRef.current?.wheelTimer !== null && panGpuRef.current?.wheelTimer !== undefined) {
                 commitGpuTransform(true);
               }
@@ -2107,12 +2336,17 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
                 releaseTouch();
               }
               pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-              el.setPointerCapture(e.pointerId);
+              try {
+                el.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore capture failures on synthetic or interrupted pointers
+              }
             }}
             onPointerMove={(e) => {
               const pts = ptsRef.current;
               const p = pts.get(e.pointerId);
               if (!p) return;
+              lastPointerAtRef.current = performance.now();
               const n = { x: e.clientX, y: e.clientY };
               if (pts.size === 2) {
                 const other = [...pts.entries()].find(([id]) => id !== e.pointerId)?.[1];
@@ -2239,6 +2473,19 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
               }
             }}
             onPointerCancel={(e) => {
+              ptsRef.current.delete(e.pointerId);
+              releaseTouch();
+              if (!ptsRef.current.size) {
+                if (panGpuRef.current?.active) {
+                  commitGpuTransform(true);
+                }
+                gestureRef.current.moved = 0;
+                gestureRef.current.held = false;
+                gestureRef.current.pinched = false;
+              }
+            }}
+            onLostPointerCapture={(e) => {
+              if (!ptsRef.current.has(e.pointerId)) return;
               ptsRef.current.delete(e.pointerId);
               releaseTouch();
               if (!ptsRef.current.size) {
@@ -2514,6 +2761,12 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           setSheetKey(null);
           setShowPlcRef(true);
         }}
+        onTogglePlcStop={() => {
+          setSim((prev) => ({
+            ...prev,
+            panel: { ...prev.panel, plcStop: !prev.panel.plcStop },
+          }));
+        }}
         onOpenInvBook={() => setShowInvBook(true)}
         onOpenK1Book={() => setShowK1Book(true)}
         onOpenRelayBook={() => setShowRelayBook(true)}
@@ -2541,6 +2794,11 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
           setSheetKey(null);
           setShowHmiBook(true);
         }}
+        onOpenHmiProgram={() => {
+          setSheetMeta(null);
+          setSheetKey(null);
+          setShowHmiProgram(true);
+        }}
         onClose={() => {
           setSheetMeta(null);
           setSheetKey(null);
@@ -2549,81 +2807,11 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
 
       {showPlcBook && (
         <Suspense fallback={null}>
-          <S71200Modal
-            mode="panel"
+          <KooshaLadderModal
             open={showPlcBook}
+            sim={sim}
+            derived={derived}
             onClose={() => setShowPlcBook(false)}
-            powered={derived.plcPow}
-            plcRun={derived.plcRun}
-            plcStop={sim.panel.plcStop}
-            doorsOpen={sim.panel.plcDoorsOpen}
-            mcRemoved={sim.panel.plcMcRemoved}
-            sbRemoved={sim.panel.plcSbRemoved}
-            plcLink={derived.plcLink}
-            ins={derived.ins}
-            qs={derived.qs}
-            aqVolts={derived.aqVolts}
-            aqRaw={derived.aqRaw}
-            forceDi={sim.panel.plcForceDi}
-            forceDq={sim.panel.plcForceDq}
-            forceAqMv={sim.panel.plcForceAqMv}
-            onToggleStop={() =>
-              setSim((prev) => ({
-                ...prev,
-                panel: { ...prev.panel, plcStop: !prev.panel.plcStop },
-              }))
-            }
-            onToggleDoors={() =>
-              setSim((prev) => ({
-                ...prev,
-                panel: { ...prev.panel, plcDoorsOpen: !prev.panel.plcDoorsOpen },
-              }))
-            }
-            onToggleSb={() =>
-              setSim((prev) => ({
-                ...prev,
-                panel: { ...prev.panel, plcSbRemoved: !prev.panel.plcSbRemoved },
-              }))
-            }
-            onToggleMc={() =>
-              setSim((prev) => ({
-                ...prev,
-                panel: { ...prev.panel, plcMcRemoved: !prev.panel.plcMcRemoved },
-              }))
-            }
-            onSetForceDi={(idx, val) =>
-              setSim((prev) => {
-                const nextDi = { ...prev.panel.plcForceDi };
-                if (val === undefined) delete nextDi[idx];
-                else nextDi[idx] = val;
-                return { ...prev, panel: { ...prev.panel, plcForceDi: nextDi } };
-              })
-            }
-            onSetForceDq={(idx, val) =>
-              setSim((prev) => {
-                const nextDq = { ...prev.panel.plcForceDq };
-                if (val === undefined) delete nextDq[idx];
-                else nextDq[idx] = val;
-                return { ...prev, panel: { ...prev.panel, plcForceDq: nextDq } };
-              })
-            }
-            onSetForceAqMv={(mv) =>
-              setSim((prev) => ({
-                ...prev,
-                panel: { ...prev.panel, plcForceAqMv: mv },
-              }))
-            }
-            onClearForces={() =>
-              setSim((prev) => ({
-                ...prev,
-                panel: {
-                  ...prev.panel,
-                  plcForceDi: {},
-                  plcForceDq: {},
-                  plcForceAqMv: null,
-                },
-              }))
-            }
           />
         </Suspense>
       )}
@@ -2693,6 +2881,16 @@ export const CarouselSim: React.FC<CarouselSimProps> = ({ initialView, onBackHom
         onToggleRight={() => setSim((prev) => ({ ...prev, limr: !prev.limr }))}
       />
       <HmiReferenceModal open={showHmiBook} onClose={() => setShowHmiBook(false)} />
+      {showHmiProgram && (
+        <Suspense fallback={null}>
+          <KooshaHmiProgramModal
+            open={showHmiProgram}
+            sim={sim}
+            derived={derived}
+            onClose={() => setShowHmiProgram(false)}
+          />
+        </Suspense>
+      )}
       <PlcReferenceModal open={showPlcRef} onClose={() => setShowPlcRef(false)} />
       {faultAdvisorLoaded && (
         <Suspense fallback={null}>

@@ -76,6 +76,29 @@
   filter: brightness(1.22);
 }
 
+/* Workshop devices & terminals: never override SVG (0,0) transform-origin or animate transform */
+.sim-svg .ws-dev {
+  cursor: grab;
+  transition: filter 120ms ease;
+}
+
+.sim-svg .ws-dev:hover {
+  filter: brightness(1.06);
+}
+
+.sim-svg .ws-dev:active {
+  cursor: grabbing;
+}
+
+.sim-svg .ws-term {
+  cursor: pointer;
+  transition: filter 100ms ease;
+}
+
+.sim-svg .ws-term:hover {
+  filter: brightness(1.16);
+}
+
 .sim-svg .w {
   fill: none;
   stroke: #1e293b;

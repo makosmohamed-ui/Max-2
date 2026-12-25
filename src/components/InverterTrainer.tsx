@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Power, RotateCcw, Wrench, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CheckCircle2, Hand, Power, RotateCcw, Wrench, ZoomIn, ZoomOut } from 'lucide-react';
 import { V20_FACE_SVG } from '../data/v20FaceSvg';
+import { IV_PARAM_INFO, IVF, IVL } from '../engine/carouselLogic';
+import type { InverterParams } from '../types/sim';
 
 const TERM: Record<string, [string, string, string, number, number]> = {
   '1': ['10V', 'خرج 10 فولت لمقاومة سرعة خارجية', 'مش مستخدم في المانوال', 120, 1650],
@@ -39,14 +41,27 @@ const FULL_WIRES: Array<[string, string]> = [
   ['12', '14'],
 ];
 
+const DISP_NAMES = ['التردد (Hz)', 'جهد الخرج (V)', 'التيار (A)', 'جهد DC Bus (V)', 'التردد المطلوب (Hz)'];
+
 export interface InverterTrainerProps {
-  initialState?: { pw?: boolean; r2?: boolean; aq?: number };
+  initialState?: {
+    pw?: boolean;
+    r2?: boolean;
+    aq?: number;
+    hand?: boolean;
+    hrun?: boolean;
+    hz?: number;
+    f?: number;
+    params?: InverterParams;
+  };
+  onSyncMode?: (state: { hand: boolean; hrun: boolean; hz: number; params: InverterParams }) => void;
   onBack: () => void;
   backLabel?: string;
 }
 
 export const InverterTrainer: React.FC<InverterTrainerProps> = ({
   initialState,
+  onSyncMode,
   onBack,
   backLabel = 'رجوع للوحة',
 }) => {
@@ -56,13 +71,29 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
   const [pw, setPw] = useState(initialState?.pw ?? true);
   const [r2, setR2] = useState(initialState?.r2 ?? false);
   const [aq, setAq] = useState(initialState?.aq ?? 6);
-  const [hand, setHand] = useState(false);
-  const [hrun, setHrun] = useState(false);
-  const [hz, setHz] = useState(30);
-  const [f, setF] = useState(0);
+  const [hand, setHand] = useState(initialState?.hand ?? false);
+  const [hrun, setHrun] = useState(initialState?.hrun ?? false);
+  const [hz, setHz] = useState(initialState?.hz ?? 30);
+  const [f, setF] = useState(initialState?.f ?? 0);
+  const [params, setParams] = useState<InverterParams>(() => ({
+    ...IVF,
+    P0700: 2,
+    P1000: 2,
+    ...(initialState?.params ?? {}),
+  }));
+  const [menu, setMenu] = useState<'disp' | 'par'>('disp');
+  const [di, setDi] = useState(0);
+  const [pi, setPi] = useState(0);
+  const [edit, setEdit] = useState(false);
+  const [eb, setEb] = useState(0);
   const [zoom, setZoom] = useState(false);
-  const [msg, setMsg] = useState('السلك الملوّن هو توصيل المانوال. دوس على أي طرف تعرف وظيفته أو توصل أسلاكك.');
-  const mTimeRef = useRef(0);
+  const [msg, setMsg] = useState(
+    'دوس M لقائمة البارامترات (P0700..) و OK للتعديل، وأيقونة اليد (M+OK) تحتهم للتبديل بين HAND و AUTO.',
+  );
+
+  useEffect(() => {
+    onSyncMode?.({ hand, hrun, hz, params });
+  }, [hand, hrun, hz, params, onSyncMode]);
 
   const has = (a: string, b: string) => wires.some((w) => w.includes(a) && w.includes(b));
   const nm = (id: string) => (SRC[id] ? SRC[id][0] : `طرف ${id}`);
@@ -76,21 +107,34 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
     ['AQ M على طرف 5', has('AM', '5')],
   ];
 
+  const isManualCmd = hand || params.P0700 === 1;
+  const isManualSpd = hand || params.P1000 === 1;
+
   const target = (): number => {
     if (!pw) return 0;
-    if (hand) return hrun ? hz : 0;
     const c = chk();
-    if (!(c[0][1] && c[1][1] && r2)) return 0;
-    return c[2][1] && c[3][1] ? aq * 5 : 0;
+    const runAllowed = isManualCmd ? hrun : c[0][1] && c[1][1] && r2;
+    if (!runAllowed) return 0;
+    const raw = isManualSpd
+      ? hz
+      : c[2][1] && c[3][1]
+        ? (aq / 10) * (params.P1082 || 50)
+        : 0;
+    const clamped = Math.min(raw, params.P1082 || 50);
+    return Math.max(clamped, params.P1080 || 0);
   };
 
   useEffect(() => {
     const id = window.setInterval(() => {
       const tg = target();
+      const maxHz = params.P1082 || 50;
       setF((prev) => {
         const diff = tg - prev;
         if (Math.abs(diff) <= 0.01) return tg;
-        return Math.abs(diff) < 1.5 ? tg : prev + Math.sign(diff) * 1.5;
+        const rampSec = diff > 0 ? params.P1120 : params.P1121;
+        if (!rampSec || rampSec <= 0) return tg;
+        const step = Math.max(0.25, (maxHz / rampSec) * 0.1);
+        return Math.abs(diff) <= step ? tg : prev + Math.sign(diff) * step;
       });
     }, 100);
     return () => window.clearInterval(id);
@@ -122,7 +166,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
     setPick(id);
     setSel(id);
     if (SRC[id]) {
-      setMsg(`**${nm(id)}**: دلوقتي دوس على طرف الانفرتر اللي عايز توصله.`);
+      setMsg(`${nm(id)}: دلوقتي دوس على طرف الانفرتر اللي عايز توصله.`);
     } else {
       const t = TERM[id];
       const to = wires
@@ -134,50 +178,127 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
     }
   };
 
+  const toggleHandMode = () => {
+    if (!pw) {
+      setMsg('الشاشة مطفية: وصّل الكهربا الأول.');
+      return;
+    }
+    setHand((prev) => {
+      const next = !prev;
+      setHrun(false);
+      setEdit(false);
+      setMenu('disp');
+      setMsg(
+        next
+          ? 'وضع يدوي HAND: التشغيل من زرار I والسرعة من الأسهم ▲▼ (متجاهل إشارة الـ PLC).'
+          : 'وضع AUTO: التشغيل من R2 والسرعة من الـ PLC (لو P0700=2 و P1000=2).',
+      );
+      return next;
+    });
+  };
+
   const ikey = (k: string) => {
     if (!pw) {
       setMsg('الشاشة مطفية: وصّل الكهربا الأول.');
       return;
     }
-    const swap = () => {
-      setHand((prev) => {
-        const next = !prev;
-        setHrun(false);
-        setMsg(
-          next
-            ? 'وضع يدوي HAND: التشغيل من زرار I والسرعة من الأسهم.'
-            : 'وضع AUTO: التشغيل من R2 والسرعة من الـ PLC.',
-        );
-        return next;
-      });
-    };
-    if (k === 'M') {
-      mTimeRef.current = Date.now();
-      setMsg('دوست M. دوس OK بعدها للتبديل بين AUTO و HAND.');
-    } else if (k === 'OK') {
-      if (Date.now() - mTimeRef.current < 2500) {
-        swap();
-        mTimeRef.current = 0;
-      } else {
-        setMsg('OK لوحده: تأكيد اختيار في القوائم.');
-      }
-    } else if (k === 'HAND') {
-      swap();
-    } else if (!hand) {
-      setMsg('انت في AUTO: التشغيل من R2. للتشغيل من الزراير دوس M وبعدها OK.');
-    } else if (k === 'I') {
-      setHrun(true);
-      setMsg('تشغيل يدوي.');
-    } else if (k === 'O') {
-      setHrun(false);
-      setMsg('إيقاف.');
-    } else {
-      setHz((prev) => {
-        const next = Math.max(0, Math.min(50, prev + (k === 'UP' ? 5 : -5)));
-        setMsg(`السرعة المطلوبة ${next} Hz`);
-        return next;
-      });
+    if (k === 'HAND') {
+      toggleHandMode();
+      return;
     }
+    if (k === 'M') {
+      if (edit) {
+        const pKey = IVL[pi][0];
+        setParams((prev) => ({ ...prev, [pKey]: eb }));
+        setEdit(false);
+        setMsg(`لغيت تعديل ${pKey} (رجعتها ${eb}). دوس M تاني للخروج لشاشة العرض.`);
+        return;
+      }
+      if (menu === 'disp') {
+        const pKey = IVL[pi][0];
+        const info = IV_PARAM_INFO[pKey];
+        setMenu('par');
+        setMsg(`دخلت قائمة البارامترات: ${pKey} (${info.name}) = ${params[pKey]} — ${info.hint}. قلّب بـ ▲▼ أو دوس OK للتعديل.`);
+      } else {
+        setMenu('disp');
+        setMsg('خرجت من قائمة البارامترات لشاشة العرض.');
+      }
+      return;
+    }
+    if (k === 'OK') {
+      if (menu === 'disp') {
+        const nextDi = (di + 1) % 5;
+        setDi(nextDi);
+        setMsg(`شاشة العرض: ${DISP_NAMES[nextDi]} (للدخول للبارامترات دوس M).`);
+        return;
+      }
+      const pKey = IVL[pi][0];
+      const info = IV_PARAM_INFO[pKey];
+      if (!edit) {
+        setEb(params[pKey]);
+        setEdit(true);
+        setMsg(`تعديل ${pKey} (${info.name}): القيمة الحالية ${params[pKey]} — غيّر بـ ▲▼ ثم دوس OK للحفظ (أو M للإلغاء).`);
+      } else {
+        if (pKey === 'P0970' && params.P0970 === 1) {
+          setParams({ ...IVF, P0970: 0 });
+          setEdit(false);
+          setMsg('تم إعادة ضبط المصنع للإنفرتر (P0700=1، P1000=1، P1082=50).');
+        } else {
+          setEdit(false);
+          setMsg(`تم حفظ ${pKey} = ${params[pKey]} (${info.name}).`);
+        }
+      }
+      return;
+    }
+    if (k === 'I') {
+      if (!isManualCmd) {
+        setMsg('انت في وضع AUTO (P0700=2): التشغيل من R2. للتشغيل من I دوس على «وضع HAND (M+OK)» أو غيّر P0700 إلى 1.');
+        return;
+      }
+      setHrun(true);
+      setMsg('تشغيل يدوي (زرار I).');
+      return;
+    }
+    if (k === 'O') {
+      if (!isManualCmd) {
+        setMsg('انت في وضع AUTO: الإيقاف من R2 أو حوّل إلى HAND الأول.');
+        return;
+      }
+      setHrun(false);
+      setMsg('إيقاف يدوي (زرار O).');
+      return;
+    }
+
+    const dir = k === 'UP' ? 1 : -1;
+    if (menu === 'par') {
+      if (!edit) {
+        const nextPi = (pi + dir + IVL.length) % IVL.length;
+        const pKey = IVL[nextPi][0];
+        const info = IV_PARAM_INFO[pKey];
+        setPi(nextPi);
+        setMsg(`${pKey} (${info.name}) = ${params[pKey]} — ${info.hint}. دوس OK للتعديل.`);
+      } else {
+        const [pKey, lo, hi] = IVL[pi];
+        const info = IV_PARAM_INFO[pKey];
+        setParams((prev) => {
+          const nextVal = Math.max(lo, Math.min(hi, prev[pKey] + dir));
+          setMsg(`تعديل ${pKey} (${info.name}): ${nextVal} — دوس OK للحفظ.`);
+          return { ...prev, [pKey]: nextVal };
+        });
+      }
+      return;
+    }
+
+    if (!isManualSpd) {
+      setMsg('السرعة دلوقتي من الـ PLC (AI1). للتحكم بالأسهم دوس «وضع HAND (M+OK)» أو غيّر P1000 إلى 1.');
+      return;
+    }
+    const maxHz = params.P1082 || 50;
+    setHz((prev) => {
+      const next = Math.max(0, Math.min(maxHz, +(prev + dir * 2.5).toFixed(1)));
+      setMsg(`التردد اليدوي المطلوب: ${next} Hz`);
+      return next;
+    });
   };
 
   const vb = zoom ? [40, 1450, 780, 830] : [0, 0, 900, 2260];
@@ -186,11 +307,35 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
   const svgMarkup = useMemo(() => {
     let o = V20_FACE_SVG;
     if (pw) {
+      let mainText = '';
+      let subUnit = '';
+      let topLeft = '';
+      if (menu === 'par') {
+        const pKey = IVL[pi][0];
+        mainText = edit ? String(params[pKey]) : pKey;
+        topLeft = edit ? `${pKey} · EDIT` : 'PARAM';
+        subUnit = edit ? '▲▼ · OK SAVE' : 'OK EDIT · M EXIT';
+      } else {
+        const a = f > 0 ? 1.1 + f * 0.045 : 0;
+        const tg = target();
+        const vals = [
+          f.toFixed(2),
+          String(Math.round((f / 50) * 230)),
+          a.toFixed(2),
+          '325',
+          tg.toFixed(2),
+        ];
+        const units = ['Hz', 'V', 'A', 'V DC', 'SET Hz'];
+        mainText = vals[di];
+        subUnit = units[di];
+        topLeft = `${hand ? 'HAND ✋' : params.P0700 === 1 ? 'BOP' : 'AUTO'}${run ? ' ▶' : ''}`;
+      }
       o +=
         `<rect x="212" y="548" width="478" height="194" rx="6" fill="#b9c7a4"/>` +
-        `<text x="668" y="690" style="text-anchor:end;direction:ltr;font:700 112px monospace;fill:#1d241b">${f.toFixed(2)}</text>` +
-        `<text x="232" y="590" style="text-anchor:start;direction:ltr;font:700 32px monospace;fill:#1d241b">${hand ? 'HAND' : 'AUTO'}${run ? ' ▶' : ''}</text>` +
-        `<text x="668" y="728" style="text-anchor:end;direction:ltr;font:700 28px monospace;fill:#1d241b">Hz</text>`;
+        `<rect x="772" y="557" width="20" height="20" rx="2" fill="#22c55e"/>` +
+        `<text x="668" y="690" style="text-anchor:end;direction:ltr;font:700 108px monospace;fill:#1d241b">${mainText}</text>` +
+        `<text x="232" y="590" style="text-anchor:start;direction:ltr;font:700 30px monospace;fill:#1d241b">${topLeft}</text>` +
+        `<text x="668" y="728" style="text-anchor:end;direction:ltr;font:700 26px monospace;fill:#1d241b">${subUnit}</text>`;
     }
     const at = (x: number, y: number, w: number, h: number, k: string) =>
       `<rect data-b="${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="transparent" style="cursor:pointer"/>`;
@@ -200,9 +345,12 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
       [462, 833, 'M'],
       [596, 836, 'OK'],
     ].forEach(([x, y, k]) => {
-      o += at(x as number, y as number, 106, 105, k as string);
+      o += at(x as number, y as number, 108, 105, k as string);
     });
-    o += at(727, 600, 108, 105, 'UP') + at(726, 758, 108, 105, 'DN') + at(505, 945, 150, 60, 'HAND');
+    o +=
+      at(727, 600, 108, 105, 'UP') +
+      at(726, 758, 108, 105, 'DN') +
+      `<rect data-b="HAND" x="488" y="944" width="194" height="54" rx="12" fill="${hand ? '#38bdf8' : '#ffffff'}" fill-opacity="${hand ? '0.24' : '0.08'}" stroke="${hand ? '#38bdf8' : '#94a3b8'}" stroke-opacity="${hand ? '0.9' : '0.45'}" stroke-width="3" style="cursor:pointer"/>`;
 
     wires.forEach((w, n) => {
       const a = pos(w[0]);
@@ -236,7 +384,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
     });
 
     return o;
-  }, [pw, f, hand, run, wires, r2, sel, pick]);
+  }, [pw, f, hand, run, wires, r2, sel, pick, menu, pi, edit, params, di, aq, hz, hrun]);
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-[#0a0f18] text-slate-100" dir="rtl">
@@ -246,7 +394,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
             مدرّب الإنفرتر · SINAMICS V20
           </h1>
           <p className="m-0 mt-0.5 truncate text-[11px] text-slate-400 sm:text-xs">
-            INV-1 · تجربة أطراف التحكم والتشغيل اليدوي/الأوتوماتيك
+            INV-1 · أطراف التحكم، البارامترات (M / OK) والتشغيل اليدوي/الأوتوماتيك
           </p>
         </div>
         <button
@@ -263,16 +411,28 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
         <div className="mx-auto flex max-w-3xl flex-col gap-3">
           {/* Sticky motor & message bar */}
           <div className="sticky top-0 z-10 rounded-2xl border border-white/[0.08] bg-[#0e1522]/95 p-3 shadow-lg backdrop-blur-md">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`inline-block text-2xl ${run ? 'animate-spin text-[#4ade80]' : 'text-slate-500'}`}
+                  style={{ animationDuration: run ? `${Math.max(0.25, 12 / f)}s` : undefined }}
+                >
+                  ✳
+                </span>
+                <b className="text-sm text-white">
+                  {!pw ? 'الكهربا مفصولة' : run ? `الموتور شغال ${f.toFixed(1)} Hz` : 'الموتور واقف'}
+                </b>
+              </div>
               <span
-                className={`inline-block text-2xl ${run ? 'animate-spin text-[#4ade80]' : 'text-slate-500'}`}
-                style={{ animationDuration: run ? `${Math.max(0.25, 12 / f)}s` : undefined }}
+                className={`rounded-lg border px-2 py-0.5 font-mono-tech text-[11px] font-bold ${
+                  hand
+                    ? 'border-[#38bdf8]/50 bg-[#38bdf8]/15 text-[#7dd3fc]'
+                    : 'border-white/10 bg-white/[0.04] text-slate-300'
+                }`}
+                dir="ltr"
               >
-                ✳
+                {hand ? 'HAND' : 'AUTO'} · P0700={params.P0700}
               </span>
-              <b className="text-sm text-white">
-                {!pw ? 'الكهربا مفصولة' : run ? `الموتور شغال ${f.toFixed(1)} Hz` : 'الموتور واقف'}
-              </b>
             </div>
             <p className="mt-2 mb-0 rounded-xl border border-white/[0.07] bg-[#090e17] px-3 py-2 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
               {msg}
@@ -302,7 +462,7 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
           </div>
 
           {/* Controls */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -312,6 +472,8 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                   if (!next) {
                     setF(0);
                     setHand(false);
+                    setMenu('disp');
+                    setEdit(false);
                   }
                   setMsg(
                     next
@@ -321,14 +483,27 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                   return next;
                 });
               }}
-              className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border text-sm font-bold transition active:scale-[0.98] ${
+              className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition active:scale-[0.98] sm:text-sm ${
                 pw
                   ? 'border-rose-500/50 bg-[#261318] text-rose-200 hover:bg-[#311920]'
                   : 'border-[#4ade80]/40 bg-[#11241c] text-[#86efac] hover:bg-[#163126]'
               }`}
             >
-              <Power className="h-4 w-4" />
+              <Power className="h-4 w-4 shrink-0" />
               <span>{pw ? 'فصل الكهربا' : 'توصيل الكهربا'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleHandMode}
+              className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition active:scale-[0.98] sm:text-sm ${
+                hand
+                  ? 'border-[#38bdf8]/60 bg-[#38bdf8]/15 text-[#7dd3fc] hover:bg-[#38bdf8]/25'
+                  : 'border-white/[0.1] bg-[#121b2a] text-slate-200 hover:border-white/25'
+              }`}
+            >
+              <Hand className="h-4 w-4 shrink-0" />
+              <span>{hand ? 'وضع HAND' : 'M+OK يدوي'}</span>
             </button>
 
             <button
@@ -341,13 +516,15 @@ export const InverterTrainer: React.FC<InverterTrainerProps> = ({
                     next
                       ? bad.length
                         ? 'R2 قفل، بس فيه توصيل ناقص. دوس «راجع التوصيل».'
-                        : 'R2 قفل: أمر التشغيل وصل لـ DI1.'
+                        : hand
+                          ? 'R2 قفل، بس الإنفرتر في وضع HAND (متجاهل R2). ارجع AUTO عشان يشتغل منه.'
+                          : 'R2 قفل: أمر التشغيل وصل لـ DI1.'
                       : 'R2 فتح: الانفرتر هيهدّي ويقف.',
                   );
                   return next;
                 });
               }}
-              className={`min-h-[46px] rounded-xl border text-sm font-bold transition active:scale-[0.98] ${
+              className={`min-h-[46px] rounded-xl border px-2 text-xs font-bold transition active:scale-[0.98] sm:text-sm ${
                 r2
                   ? 'border-[#2bb59e]/60 bg-[#2bb59e]/15 text-[#67dec9]'
                   : 'border-white/[0.1] bg-[#121b2a] text-slate-200 hover:border-white/25'

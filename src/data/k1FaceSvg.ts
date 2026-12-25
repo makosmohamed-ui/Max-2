@@ -72,7 +72,13 @@ const botTabs = [8, 44, 80, 116, 152]
   )
   .join('');
 
-export function k1FaceSvg(pulled = false, coverOpen = false, forced = false): string {
+export function k1FaceSvg(
+  pulled = false,
+  coverOpen = false,
+  forced = false,
+  coilLabel = '24VDC',
+  stickerLabel = 'K1',
+): string {
   const contactChamber = coverOpen
     ? `<g>` +
       // Open arc-chute inspection pocket exposing the 3 power poles + aux bridge
@@ -126,19 +132,19 @@ ${topTerms
   )
   .join('')}
 
-<!-- 24VDC Coil Rating Stamp under A1 -->
-<text x="167.2" y="57.5" style="font:800 9.6px ${F};fill:#334155;text-anchor:middle;direction:ltr">24VDC</text>
+<!-- Coil Rating Stamp under A1 -->
+<text x="167.2" y="57.5" style="font:800 9.1px ${F};fill:#334155;text-anchor:middle;direction:ltr">${coilLabel}</text>
 
 <!-- Top Terminal Divider Line & Snap Tabs -->
 <line x1="3" y1="60" x2="187" y2="60" stroke="#b6bac0" stroke-width="1"/>
 ${topTabs}
 <line x1="3" y1="77" x2="187" y2="77" stroke="#9ca3af" stroke-width="1.2"/>
 
-<!-- Left EATON Logo & Label Pocket with K1 Sticker -->
+<!-- Left EATON Logo & Label Pocket Sticker -->
 <text transform="rotate(-90 17 129)" x="17" y="134" style="font:900 14.5px ${F};fill:#94a3b8;text-anchor:middle;letter-spacing:1.2px;direction:ltr">EATON</text>
 <rect x="27" y="88" width="26" height="64" rx="1.5" fill="#dfe1db" stroke="#9ca3af" stroke-width="0.9"/>
 <rect x="28.5" y="104" width="23" height="32" rx="1.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
-<text x="40" y="124.5" style="font:800 11px ${F};fill:#111827;text-anchor:middle;direction:ltr">K1</text>
+<text x="40" y="124.5" style="font:800 10.5px ${F};fill:#111827;text-anchor:middle;direction:ltr">${stickerLabel.slice(0, 4)}</text>
 
 <!-- Central Mechanical Indicator & Plunger Window (aligned to d.k orange flag at x=62..124, y=112..146) -->
 <path d="M59 86H122V101H104V94H59Z" fill="#181c22"/>

@@ -1,7 +1,7 @@
-import { stPlcSig, TASK_TIME_MAX, TASK_TIME_MIN, taskTimeFromSpeed } from '../engine/carouselLogic';
+import { TASK_TIME_MAX, TASK_TIME_MIN, taskTimeFromSpeed } from '../engine/carouselLogic';
 import type { DerivedState, SimState } from '../types/sim';
 
-export type LadderElementKind = 'NO' | 'NC' | 'P' | 'PN' | 'COIL' | 'BLOCK';
+export type LadderElementKind = 'NO' | 'NC' | 'P' | 'N' | 'COIL' | 'BLOCK';
 
 export interface LadderCellElement {
   id: string;
@@ -30,7 +30,7 @@ export interface LadderBranch {
   mergeAtCol?: number;
   /** Target branch rowIndex that this parallel branch merges into (defaults to 0) */
   mergeToRowIndex?: number;
-  /** True if this branch splits from the left power rail (col 0) or from a split column */
+  /** Column where this branch splits from (defaults to 0 = left power rail) */
   splitFromCol?: number;
   /** Elements on this branch */
   elements: LadderCellElement[];
@@ -39,10 +39,11 @@ export interface LadderBranch {
 }
 
 export interface LadderRung {
-  num: string; // '001'..'014'
+  num: string; // '01'..'17'
   section: string;
   titleAr: string;
-  comment: string;
+  explanationAr: string;
+  wiringNoteAr: string;
   railLive: boolean;
   outputEnergized: boolean;
   branches: LadderBranch[];
@@ -79,7 +80,7 @@ export interface HmiTagEntry {
   hmiName: string;
   plcAddress: string;
   dataType: 'Bool' | 'Int' | 'Real' | 'String';
-  direction: 'HMI → PLC' | 'PLC → HMI' | 'ثنائي الاتجاه';
+  direction: 'HMI → PLC' | 'PLC → HMI' | 'ثنائي الاتجاه' | 'داخلي بالشاشة';
   screens: HmiProgramScreenId[];
   descriptionAr: string;
   liveValue: string;
@@ -91,11 +92,12 @@ export const HMI_PROGRAM_SCREENS: HmiScreenDoc[] = [
     id: 'home',
     code: '01_Home',
     titleAr: 'الشاشة الرئيسية — KOOSHA Home',
-    subtitleAr: 'لوجو قوشة وأيقونة الباور وزراير الدخول لشاشة التارجت (أزرق) والإعدادات Settings (سماوي)',
-    triggerAr: 'الشاشة الافتراضية عند تشغيل اللوحة (أو الضغط على F1 أو لوجو KOOSHA)',
+    subtitleAr: 'لوجو قوشة وأيقونة الباور وزراير الدخول لشاشة التارجت (أزرق) وSettings (سماوي) مع مفاتيح F1/F2',
+    triggerAr: 'الشاشة الافتراضية عند تشغيل اللوحة (أو بالضغط على زر F1 من أي شاشة)',
     controlsAr: [
-      'زر التارجت الأزرق: يفتح شاشة 02_Target لعرض وتعديل Target / Actul / Diffrence',
-      'زر Settings السماوي: يفتح شاشة 03_Admin_Login بكلمة السر (1234)',
+      'زر التارجت الأزرق: يفتح شاشة 02_Target مباشرة بدون أدمن لعرض وتعديل Target / Actul / Diffrence',
+      'زر F2: يفتح شاشة السرعة وضبط زمن الدورة 04_TaskTime_Settings مباشرة بدون أدمن، وزر F1 يرجّع للرئيسية',
+      'زر Settings السماوي: يفتح شاشة دخول الصيانة والهندسية 03_Admin_Login (لتعديل الإعدادات الداخلية للشاشة)',
       'أيقونة الباور ومؤشر اتصال PROFINET (يظهر NO PLC عند فصل الشبكة)',
     ],
   },
@@ -103,36 +105,34 @@ export const HMI_PROGRAM_SCREENS: HmiScreenDoc[] = [
     id: 'tgt',
     code: '02_Target',
     titleAr: 'شاشة التارجت والإنتاج — Target / Actul / Diffrence',
-    subtitleAr: 'عرض العدد الفعلي والهدف والفرق مع إمكانية تعديل Target مباشرة',
-    triggerAr: 'بالضغط على الزر الأزرق من الشاشة الرئيسية 01_Home',
+    subtitleAr: 'عرض العدد الفعلي والهدف والفرق مع إمكانية تعديل Target مباشرة بدون أدمن',
+    triggerAr: 'مباشرة بالضغط على الزر الأزرق من الشاشة الرئيسية 01_Home بدون أدمن (والرجوع بزر F1)',
     controlsAr: [
-      'Target (DB1.Target): قابل للتعديل المباشر من المشغّل عبر لوحة الأرقام',
+      'Target (DB1.Target): قابل للتعديل المباشر من المشغّل عبر لوحة الأرقام في أي وقت',
       'Actul (DB1.Actual): العدد الفعلي القادم من ليميت سويتش العدّاد I0.2',
-      'Diffrence (DB1.Difference): الفرق الفوري المحسوب في Network 009 (Actul − Target)',
+      'Diffrence (DB1.Difference): الفرق الفوري المحسوب في Network 09 (Actul − Target)',
     ],
   },
   {
     id: 'login',
     code: '03_Admin_Login',
-    titleAr: 'دخول المشرف — Admin Login',
-    subtitleAr: 'حماية شاشة ضبط زمن اللفة Task time وتصفير التارجت بكلمة مرور المشرف (1234)',
+    titleAr: 'دخول الصيانة والهندسية — Admin Login',
+    subtitleAr: 'تسجيل دخول الصيانة والهندسية (Admin) بكلمة المرور (1234) لتعديل الإعدادات الداخلية في الشاشة',
     triggerAr: 'بالضغط على زر Settings السماوي من 01_Home',
     controlsAr: [
-      'اسم المستخدم الثابت: Admin',
-      'كلمة المرور المعتمدة: 1234 (محلية داخل شاشة KTP400)',
-      'فتح شاشة 04_TaskTime_Settings فور التحقق الصحيح',
+      'إدخال كلمة المرور 1234 لتفعيل صلاحيات الصيانة والهندسية (Admin_Login) لتعديل إعدادات الشاشة الداخلية',
+      'لا يُشترط لتشغيل شاشة التارجت أو شاشة السرعة F2',
     ],
   },
   {
     id: 'settings',
     code: '04_TaskTime_Settings',
-    titleAr: 'ضبط زمن اللفة والتصفير — Task time & Reset Target',
-    subtitleAr: 'ضبط زمن الدورة Task time (علاقة عكسية: تقليل الوقت يسرّع السير ويرفع جهد QW80) وتصفير العدّاد',
-    triggerAr: 'بعد تسجيل الدخول في 03_Admin_Login أو مباشرة بمفتاح F2',
+    titleAr: 'ضبط السرعة وزمن الدورة وتصفير التارجت — Task Time',
+    subtitleAr: 'تحديد زمن اللفة Task time (0.50–5.00 دقيقة) وتصفير العدّاد Reset Target',
+    triggerAr: 'مباشرة بالضغط على زر F2 بدون أدمن (والرجوع للشاشة الرئيسية بزر F1)',
     controlsAr: [
-      'Task time (0.50–5.00 MIN): تقليل الزمن يرفع خرج QW80 (0.50 MIN = 10V / 50Hz · 5.00 MIN = 1V / 5Hz)',
-      'حقل Target لتعديل الهدف اليومي من نفس شاشة المشرف',
-      'زر Reset Target الأخضر يرسل نبضة M3.0 لتصفير العدّاد C1 وسجل وقوف الستيشنات',
+      'Task time (DB1.Task_Time): علاقة عكسية مع السرعة (0.50 MIN = 10V أسرع · 5.00 MIN = 1V أبطأ)',
+      'زر Reset Target (M3.0): يصفر عدّاد الإنتاج C1 وأزمنة توقف الستيشنات',
     ],
   },
 ];
@@ -152,1290 +152,1418 @@ export function evaluateKooshaLadder(s: SimState, d: DerivedState): LadderRung[]
 
   const leftActiveStations: number[] = [];
   const rightActiveStations: number[] = [];
+  let ib2Byte = 0;
+  let ib3Byte = 0;
   for (let i = 0; i < 8; i++) {
-    if (stPlcSig(s, i).any) leftActiveStations.push(i + 1);
-    if (stPlcSig(s, i + 8).any) rightActiveStations.push(i + 9);
+    if (d.smIns[i]) {
+      leftActiveStations.push(i + 1);
+      ib2Byte |= 1 << i;
+    }
+    if (d.smIns[i + 8]) {
+      rightActiveStations.push(i + 9);
+      ib3Byte |= 1 << i;
+    }
   }
-  const activeStationCount = leftActiveStations.length + rightActiveStations.length;
+  const ib2Hex = `0x${ib2Byte.toString(16).toUpperCase().padStart(2, '0')}`;
+  const ib3Hex = `0x${ib3Byte.toString(16).toUpperCase().padStart(2, '0')}`;
   const taskMin = taskTimeFromSpeed(s.spd);
-  const normVal = d.qs[1]
+  const normVal = rail
     ? Math.max(0, Math.min(1, (taskMin - TASK_TIME_MIN) / (TASK_TIME_MAX - TASK_TIME_MIN)))
     : 0;
 
-  // Rung 001: PC Power Relay Q0.0 (AlwaysTRUE M1.2 -> Q0.0)
-  const r1_p1 = rail;
-  const r1_out = d.qs[0];
+  // NW 01: PC Power Relay Q0.0
+  const nw1_out = d.qs[0];
 
-  // Rung 002: Emergency / Fault Aggregate M10.0 (NOT I0.0 OR I0.1 OR I0.5 OR I1.0)
-  const r2_b0 = rail && k1Off;
-  const r2_b1 = rail && motorHot;
-  const r2_b2 = rail && d.ins[5];
-  const r2_b3 = rail && d.ins[8];
-  const r2_out = rail && emgPlc;
+  // NW 02: Emergency / Fault Aggregate M10.0
+  const nw2_b0 = rail && k1Off;
+  const nw2_b1 = rail && motorHot;
+  const nw2_b2 = rail && d.ins[5];
+  const nw2_b3 = rail && d.ins[8];
+  const nw2_out = rail && emgPlc;
 
-  // Rung 003: Any HELP Aggregate M10.1
-  const r3_b0 = rail && d.ins[3];
-  const r3_b1 = rail && d.ins[6];
-  const r3_out = rail && helpAny;
+  // NW 03: Any HELP Aggregate M10.1
+  const nw3_b0 = rail && d.ins[3];
+  const nw3_b1 = rail && d.ins[6];
+  const nw3_out = rail && helpAny;
 
-  // Rung 004: HELP 5s Delay Timer TON -> M10.2
-  const r4_in = r3_out;
-  const r4_out = rail && d.hs;
+  // NW 04: HELP 5s Delay Timer TON -> M10.2
+  const nw4_in = nw3_out;
+  const nw4_out = rail && d.hs;
 
-  // Rung 005: Run Inhibit M10.3
-  const r5_b0 = rail && motorHot;
-  const r5_b1 = rail && d.ins[4];
-  const r5_b2 = rail && d.ins[7];
-  const r5_b3 = rail && d.hs;
-  const r5_out = rail && runInhibit;
+  // NW 05: Run Inhibit M10.3
+  const nw5_b0 = rail && motorHot;
+  const nw5_b1 = rail && d.ins[4];
+  const nw5_b2 = rail && d.ins[7];
+  const nw5_b3 = rail && d.hs;
+  const nw5_out = rail && runInhibit;
 
-  // Rung 006: V20 Run Relay Q0.1 (Hardware-latched 2K1 -> I0.0 + NC M10.3)
-  const r6_p1 = rail && d.ins[0];
-  const r6_p2 = r6_p1 && !runInhibit;
-  const r6_out = d.qs[1];
+  // NW 06: V20 Run Relay Q0.1
+  const nw6_p1 = rail && d.ins[0];
+  const nw6_p2 = nw6_p1 && !runInhibit;
+  const nw6_out = d.qs[1];
 
-  // Rung 007: Analog Speed Output QW80 (SB 1232 AQ X19)
-  const r7_en = rail && d.qs[1];
-  const r7_out = r7_en && d.aqVolts > 0;
+  // NW 07: Analog Speed Output %QW80 — runs continuously on AlwaysTRUE (%M1.2), independent of Q0.1 run state
+  const nw7_en = rail;
 
-  // Rung 008: Production Counter CTU C1
-  const r8_cu = rail && d.ins[2];
+  // NW 08: Production Counter CTU C1 (counts continuously past Target; manual unconditional Reset %M3.0 only)
+  const nw8_cu = rail && d.ins[2];
 
-  // Rung 009: Difference Calculation SUB
-  const r9_en = rail;
+  // NW 09: Difference Calculation SUB
+  const nw9_en = rail;
 
-  // Rung 010: 1Hz Blinker M0.5 (Clock_1Hz) -> M10.5
-  const r10_out = rail && pulse;
+  // NW 10: 1Hz Blinker M0.5 -> M10.5
+  const nw10_out = rail && pulse;
 
-  // Rung 011: Signal Tower Q0.2 RED / Q0.3 GRN / Q0.4 YEL
-  const r11_red_p1 = rail && emgPlc;
-  const r11_red_p2 = r11_red_p1 && pulse;
-  const r11_grn_p1 = rail && d.qs[1];
-  const r11_grn_p2 = r11_grn_p1 && !helpAny;
-  const r11_yel_p1 = rail && yelWarn;
-  const r11_yel_p2 = r11_yel_p1 && !emgPlc;
-  const r11_yel_en = r11_yel_p2 && pulse;
+  // NW 11: Tower Red Lamp Q0.2
+  const nw11_p1 = rail && emgPlc;
+  const nw11_p2 = nw11_p1 && pulse;
+  const nw11_out = d.qs[2];
 
-  // Rung 012: Side Warning Relays Q0.5 R3_RIGHT (I0.6|I0.7|I1.0) & Q0.6 R4_LEFT (I0.3|I0.4|I0.5)
-  const r12_r_b0 = rail && d.ins[6];
-  const r12_r_b1 = rail && d.ins[7];
-  const r12_r_b2 = rail && d.ins[8];
-  const r12_r_any = r12_r_b0 || r12_r_b1 || r12_r_b2;
-  const r12_r_out = r12_r_any && pulse;
+  // NW 12: Tower Green Lamp Q0.3
+  const nw12_p1 = rail && d.qs[1];
+  const nw12_p2 = nw12_p1 && !helpAny;
+  const nw12_out = d.qs[3];
 
-  const r12_l_b0 = rail && d.ins[3];
-  const r12_l_b1 = rail && d.ins[4];
-  const r12_l_b2 = rail && d.ins[5];
-  const r12_l_any = r12_l_b0 || r12_l_b1 || r12_l_b2;
-  const r12_l_out = r12_l_any && pulse;
+  // NW 13: Tower Yellow Lamp Q0.4 (4 real parallel OR branches)
+  const nw13_b0 = rail && d.ins[3];
+  const nw13_b1 = rail && d.ins[6];
+  const nw13_b2 = rail && d.ins[4];
+  const nw13_b3 = rail && d.ins[7];
+  const nw13_or = rail && yelWarn;
+  const nw13_p2 = nw13_or && !emgPlc;
+  const nw13_p3 = nw13_p2 && pulse;
+  const nw13_out = d.qs[4];
 
-  // Rung 013: Start/Stop Bell Pulse TP 3.0s -> Q0.7
-  const r13_in = rail && s.bell > 0;
+  // NW 14: Right Side Relay R3 (Q0.5)
+  const nw14_b0 = rail && d.ins[6];
+  const nw14_b1 = rail && d.ins[7];
+  const nw14_b2 = rail && d.ins[8];
+  const nw14_or = nw14_b0 || nw14_b1 || nw14_b2;
+  const nw14_p2 = nw14_or && pulse;
+  const nw14_out = d.qs[5];
 
-  // Rung 014: Expansion SM 1221 Station Scanner FB1 (IB2/IB3 -> DB2)
-  const r14_en = rail && activeStationCount > 0;
+  // NW 15: Left Side Relay R4 (Q0.6)
+  const nw15_b0 = rail && d.ins[3];
+  const nw15_b1 = rail && d.ins[4];
+  const nw15_b2 = rail && d.ins[5];
+  const nw15_or = nw15_b0 || nw15_b1 || nw15_b2;
+  const nw15_p2 = nw15_or && pulse;
+  const nw15_out = d.qs[6];
+
+  // NW 16: Bell 3s Pulse TP (Q0.7) — 2 real parallel edge branches |P| and |N|
+  const nw16_bellOn = d.qs[7];
+  const nw16_edgeP = rail && nw16_bellOn && d.qs[1];
+  const nw16_edgeN = rail && nw16_bellOn && !d.qs[1];
+  const nw16_trig = nw16_edgeP || nw16_edgeN;
+
+  // NW 17: SM 1221 16-Station Scanner FB1 (DB2)
+  const nw17_en = rail;
 
   return [
+    // ==================== NETWORK 01 ====================
     {
-      num: '001',
-      section: 'SYSTEM',
-      titleAr: 'تشغيل ريلاي كمبيوتر الخط R1',
-      comment: 'CPU in RUN mode (System Memory MB1: M1.2 AlwaysTRUE) energizes PC power relay Q0.0',
+      num: '01',
+      section: 'تشغيل النظام',
+      titleAr: 'تشغيل ريليه كمبيوتر العرض R1',
+      explanationAr:
+        'طول ما الـ PLC في وضع التشغيل (RUN)، بيت النظام AlwaysTRUE (%M1.2) بتكون مفعّلة دائماً وتلقط المخرج %Q0.0 علشان يشغّل ريليه R1 ويوصل 220V لبريزة شاحن الكمبيوتر SK-1.',
+      wiringNoteAr: 'المخرج %Q0.0 (مجموعة 1L) ← ملف ريليه R1 ← تلامس 220V لبريزة SK-1.',
       railLive: rail,
-      outputEnergized: r1_out,
+      outputEnergized: nw1_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r1_p1,
+          tailEnergized: rail,
           elements: [
             {
-              id: 'r1-plc-run',
+              id: 'nw1-m12',
               col: 1,
               kind: 'NO',
-              address: 'M1.2',
+              address: '%M1.2',
               symbol: 'AlwaysTRUE',
-              subLabel: 'System MB1',
               active: rail,
               powerIn: rail,
-              powerOut: r1_p1,
-              wireRef: 'System Memory Byte MB1 (بت M1.2 = AlwaysTRUE) مفعّل في CPU 1215C DC/DC/RLY',
-              description: 'بت النظام القياسي في S7-1200؛ يكون TRUE دائماً طالما المعالج في وضع RUN.',
+              powerOut: rail,
+              wireRef: 'System Memory Byte MB1 داخل المعالج',
+              description: 'بيت نظام داخل S7-1200 تكون TRUE دائماً في وضع RUN.',
               liveValueText: rail ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r1-q0',
+              id: 'nw1-q00',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.0',
+              address: '%Q0.0',
               symbol: 'R1_PC_RUN',
-              subLabel: 'Relay R1 (شيت 5)',
-              active: r1_out,
-              powerIn: r1_p1,
-              powerOut: r1_out,
-              wireRef: 'شيت 5: مخرج Q0.0 (مشترك هاردوير 1L) → ملف ريلاي R1 (A1) → بريزة الكمبيوتر SK-1',
-              description: 'يشغّل ملف ريلاي R1 لتمرير تغذية 220V إلى بريزة شاحن كمبيوتر العرض PC1.',
-              liveValueText: r1_out ? 'ON (24V)' : 'OFF (0V)',
+              active: nw1_out,
+              powerIn: rail,
+              powerOut: nw1_out,
+              wireRef: 'PLC Q0.0 → ملف ريليه R1 → بريزة الكمبيوتر SK-1',
+              description: 'خرج رقمي يشغّل ريليه R1 لتغذية كمبيوتر العرض بالـ 220V.',
+              liveValueText: nw1_out ? 'ON (24V)' : 'OFF (0V)',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 02 ====================
     {
-      num: '002',
-      section: 'SAFETY',
-      titleAr: 'تجميع أعطال الطوارئ والأمان والحرارة (I0.0 / I0.1 / I0.5 / I1.0)',
-      comment: 'NC I0.0 (2K1/Safety Chain/Rope/Door E-Stop) OR I0.1 (Motor Hot) OR I0.5/I1.0 (Station E-Stop) set M10.0',
+      num: '02',
+      section: 'دائرة الأمان',
+      titleAr: 'تجميع إشارات الطوارئ والأمان والحرارة',
+      explanationAr:
+        'السطر ده بيجمّع كل حالات الطوارئ في بيت واحد (%M10.0): لو كونتاكتور الأمان K1 فصل (%I0.0 بقى صفر)، أو حساس حرارة الموتور قفل (%I0.1)، أو حد ضغط زرار طوارئ في أي ستيشن شمال (%I0.5) أو يمين (%I1.0).',
+      wiringNoteAr: 'المداخل %I0.0 (من K1.T2) و %I0.1 (ثرموستات الموتور) و %I0.5 / %I1.0 (خط الطوارئ من الستيشنات).',
       railLive: rail,
-      outputEnergized: r2_out,
+      outputEnergized: nw2_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r2_out,
+          tailEnergized: nw2_out,
           elements: [
             {
-              id: 'r2-i00',
+              id: 'nw2-i00',
               col: 1,
               kind: 'NC',
-              address: 'I0.0',
-              symbol: '2K1_SAFETY_OK',
-              subLabel: 'فصل K1 / حبل / طوارئ باب',
+              address: '%I0.0',
+              symbol: '2K1_RUN',
               active: k1Off,
               powerIn: rail,
-              powerOut: r2_b0,
-              wireRef: 'شيت 2 و 4: قطب K1.T2 → PLC I0.0 — يفصل فوراً عند شد الحبل أو طوارئ الباب أو قطع سلسلة الأمان أو قبل الستارت',
-              description: 'ملامس مقفول NC يمرّر إشارة العطل/التوقف الأحمر فور فصل كونتاكتور الأمان 2K1 (I0.0 = 0).',
-              liveValueText: k1Off ? 'CLOSED (K1 فاصل)' : 'OPEN (K1 ساحب)',
+              powerOut: nw2_b0,
+              wireRef: 'قطب K1.T2 (+24V) → مدخل PLC I0.0',
+              description: 'نقطة مغلقة NC: تمرر الإشارة لو الكونتاكتور K1 فاصل بسبب سلسلة الأمان أو الإيقاف.',
+              liveValueText: d.ins[0] ? 'I0.0=1 (K1 ساحب)' : 'I0.0=0 (K1 فاصل)',
             },
             {
-              id: 'r2-m10',
+              id: 'nw2-m100',
               col: 6,
               kind: 'COIL',
-              address: 'M10.0',
+              address: '%M10.0',
               symbol: 'EMG_ACTIVE',
-              subLabel: 'طوارئ / عطل أحمر',
-              active: r2_out,
-              powerIn: r2_out,
-              powerOut: r2_out,
-              wireRef: 'ذاكرة داخلية M10.0 تفعّل فلاش اللمبة الحمراء Q0.2 وتمنع الصفراء Q0.4 في Network 011',
-              description: 'تجمع فصل سلسلة الأمان/الحبل (NC I0.0) وحرارة الموتور (I0.1) وطوارئ الستيشنات (I0.5 / I1.0) لتشغيل الأحمر.',
-              liveValueText: r2_out ? 'TRUE' : 'FALSE',
+              active: nw2_out,
+              powerIn: nw2_out,
+              powerOut: nw2_out,
+              wireRef: 'بيت ذاكرة داخلي — يغذي اللمبة الحمراء ويمنع الصفراء',
+              description: 'حالة طوارئ أو عطل أمان نشطة على اللوحة.',
+              liveValueText: nw2_out ? 'TRUE (طوارئ)' : 'FALSE (طبيعي)',
             },
           ],
         },
         {
           rowIndex: 1,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r2_b1,
+          tailEnergized: nw2_b1,
           elements: [
             {
-              id: 'r2-i01',
+              id: 'nw2-i01',
               col: 1,
               kind: 'NO',
-              address: 'I0.1',
+              address: '%I0.1',
               symbol: 'MOT_HOT',
-              subLabel: 'سخونية الموتور',
               active: motorHot,
               powerIn: rail,
-              powerOut: r2_b1,
-              wireRef: 'شيت 4: حساس حرارة الموتور NO عبر جلاند #6 → X1.I0.1 → PLC I0.1',
-              description: 'يرتفع +24V عند سخونية الموتور ليوقف التشغيل ويشغّل فلاش اللمبة الحمراء Q0.2 فوراً.',
-              liveValueText: motorHot ? 'TRUE (سخونة)' : 'FALSE',
+              powerOut: nw2_b1,
+              wireRef: 'حساس حرارة الموتور (ثرموستات NO) → X1.I0.1 → I0.1',
+              description: 'يقفل عند ارتفاع حرارة ملفات موتور الكاروسيل.',
+              liveValueText: motorHot ? 'TRUE (سخونة)' : 'FALSE (سليم)',
             },
           ],
         },
         {
           rowIndex: 2,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r2_b2,
+          tailEnergized: nw2_b2,
           elements: [
             {
-              id: 'r2-i05',
+              id: 'nw2-i05',
               col: 1,
               kind: 'NO',
-              address: 'I0.5',
+              address: '%I0.5',
               symbol: 'ES_LEFT',
-              subLabel: 'شيت 8 · طرف 5 (1–8)',
               active: d.ins[5],
               powerIn: rail,
-              powerOut: r2_b2,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 (عبر جلاند #10 → X1.I0.5) — طوارئ ستيشنات 1–8',
-              description: 'يرتفع +24V عند الضغط على أي زر طوارئ في علب الجانب الأيسر (والنقطة NC الثانية تقطع 2K1 هاردوير).',
+              powerOut: nw2_b2,
+              wireRef: 'خط طوارئ ستيشنات الشمال (1–8) → X1.I0.5 → I0.5',
+              description: 'إشارة ضغط طوارئ من أي ستيشن في الجنب الشمال.',
               liveValueText: d.ins[5] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 3,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r2_b3,
+          tailEnergized: nw2_b3,
           elements: [
             {
-              id: 'r2-i10',
+              id: 'nw2-i10',
               col: 1,
               kind: 'NO',
-              address: 'I1.0',
+              address: '%I1.0',
               symbol: 'ES_RIGHT',
-              subLabel: 'شيت 9 · طرف 5 (9–16)',
               active: d.ins[8],
               powerIn: rail,
-              powerOut: r2_b3,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 5 (عبر جلاند #11 → X1.I1.0) — طوارئ ستيشنات 9–16',
-              description: 'يرتفع +24V عند الضغط على أي زر طوارئ في علب الجانب الأيمن (والنقطة NC الثانية تقطع 2K1 هاردوير).',
+              powerOut: nw2_b3,
+              wireRef: 'خط طوارئ ستيشنات اليمين (9–16) → X1.I1.0 → I1.0',
+              description: 'إشارة ضغط طوارئ من أي ستيشن في الجنب اليمين.',
               liveValueText: d.ins[8] ? 'TRUE' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 03 ====================
     {
-      num: '003',
-      section: 'HELP',
-      titleAr: 'طلب المساعدة من أي ستيشن (HELP)',
-      comment: 'HELP selector on Left (I0.3 pin 3) OR Right (I0.6 pin 3) triggers M10.1 HELP_ANY',
+      num: '03',
+      section: 'طلبات الستيشنات',
+      titleAr: 'تجميع طلبات المساعدة (HELP)',
+      explanationAr:
+        'لو أي عامل في الجنب الشمال (ستيشن 1–8) أو الجنب اليمين (ستيشن 9–16) لف السلكتور على وضع المساعدة HELP، البيت %M10.1 بيلقط فوراً علشان يشغّل تايمر مهلة الـ 5 ثواني ويطفي اللمبة الخضراء.',
+      wiringNoteAr: 'خط HELP الشمال ← مدخل %I0.3 · خط HELP اليمين ← مدخل %I0.6.',
       railLive: rail,
-      outputEnergized: r3_out,
+      outputEnergized: nw3_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r3_out,
+          tailEnergized: nw3_out,
           elements: [
             {
-              id: 'r3-i03',
+              id: 'nw3-i03',
               col: 1,
               kind: 'NO',
-              address: 'I0.3',
+              address: '%I0.3',
               symbol: 'HELP_LEFT',
-              subLabel: 'شيت 8 · طرف 3 (1–8)',
               active: d.ins[3],
               powerIn: rail,
-              powerOut: r3_b0,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 3 عبر دايود → جلاند #10 → X1.I0.3 → PLC I0.3',
-              description: 'يأتي +24V عند تحويل سلكتور أي ستيشن (1–8) إلى وضع HELP.',
+              powerOut: nw3_b0,
+              wireRef: 'خط HELP ستيشنات الشمال (1–8) → X1.I0.3 → I0.3',
+              description: 'طلب مساعدة من الجنب الشمال.',
               liveValueText: d.ins[3] ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r3-m101',
+              id: 'nw3-m101',
               col: 6,
               kind: 'COIL',
-              address: 'M10.1',
+              address: '%M10.1',
               symbol: 'HELP_ANY',
-              subLabel: 'بدء تايمر 5s',
-              active: r3_out,
-              powerIn: r3_out,
-              powerOut: r3_out,
-              wireRef: 'ذاكرة داخلية M10.1 تشغّل تايمر T1 (TON 5s) وفلاش اللمبة الصفراء Q0.4',
-              description: 'يشير إلى أن عاملاً على الأقل طلب مساعدة ويبدأ عدّ مهلة الـ 5 ثواني.',
-              liveValueText: r3_out ? 'TRUE' : 'FALSE',
+              active: nw3_out,
+              powerIn: nw3_out,
+              powerOut: nw3_out,
+              wireRef: 'بيت ذاكرة داخلي — يشغّل تايمر T1 ويوقف اللمبة الخضراء',
+              description: 'وجود طلب مساعدة HELP نشط على أحد الجانبين.',
+              liveValueText: nw3_out ? 'TRUE (طلب مساعدة)' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 1,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r3_b1,
+          tailEnergized: nw3_b1,
           elements: [
             {
-              id: 'r3-i06',
+              id: 'nw3-i06',
               col: 1,
               kind: 'NO',
-              address: 'I0.6',
+              address: '%I0.6',
               symbol: 'HELP_RIGHT',
-              subLabel: 'شيت 9 · طرف 3 (9–16)',
               active: d.ins[6],
               powerIn: rail,
-              powerOut: r3_b1,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 3 عبر دايود → جلاند #11 → X1.I0.6 → PLC I0.6',
-              description: 'يأتي +24V عند تحويل سلكتور أي ستيشن (9–16) إلى وضع HELP.',
+              powerOut: nw3_b1,
+              wireRef: 'خط HELP ستيشنات اليمين (9–16) → X1.I0.6 → I0.6',
+              description: 'طلب مساعدة من الجنب اليمين.',
               liveValueText: d.ins[6] ? 'TRUE' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 04 ====================
     {
-      num: '004',
-      section: 'TIMER',
-      titleAr: 'تايمر تأخير التوقف عند HELP (5 ثواني)',
-      comment: 'TON T1 delays conveyor stop for 5.0 seconds while HELP is active',
+      num: '04',
+      section: 'طلبات الستيشنات',
+      titleAr: 'تايمر مهلة المساعدة 5 ثواني قبل الإيقاف (TON)',
+      explanationAr:
+        'تايمر تأخير التشغيل (TON) بيدي المشرف مهلة 5 ثواني أول ما ييجي طلب مساعدة (%M10.1). لو العامل رجّع السلكتور لـ RUN قبل الـ 5 ثواني التايمر بيصفر والكاروسيل يكمل، ولو عدّت الـ 5 ثواني بيلقط %M10.2 لإيقاف السير.',
+      wiringNoteAr: 'تايمر IEC داخلي T1 (TON_HELP_5S) — زمن الضبط PT = T#5.0s.',
       railLive: rail,
-      outputEnergized: r4_out,
+      outputEnergized: nw4_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r4_out,
+          tailEnergized: nw4_out,
           elements: [
             {
-              id: 'r4-m101',
+              id: 'nw4-m101',
               col: 1,
               kind: 'NO',
-              address: 'M10.1',
+              address: '%M10.1',
               symbol: 'HELP_ANY',
-              subLabel: 'Timer Enable',
-              active: r4_in,
+              active: nw4_in,
               powerIn: rail,
-              powerOut: r4_in,
-              wireRef: 'من Network 003 — إشارة طلب المساعدة المجمّعة',
-              description: 'طالما M10.1 = TRUE يستمر التايمر T1 في العد حتى 5.0 ثانية.',
-              liveValueText: r4_in ? 'TRUE' : 'FALSE',
+              powerOut: nw4_in,
+              wireRef: 'ناتج Network 03',
+              description: 'مدخل تفعيل تايمر مهلة المساعدة.',
+              liveValueText: nw4_in ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r4-ton',
+              id: 'nw4-ton',
               col: 2,
               colSpan: 2,
               kind: 'BLOCK',
-              blockType: 'TON · T1 (IEC_TIMER)',
-              address: 'T1 / DB_TON_HELP',
-              symbol: 'TON_HELP_5S',
-              active: r4_out,
-              powerIn: r4_in,
-              powerOut: r4_out,
-              wireRef: 'تايمر برمجي داخلي داخل OB1 — زمن الضبط PT = T#5s',
-              description: 'تأخير إيقاف السير لمدة 5 ثواني عند تفعيل HELP قبل فصل التشغيل.',
-              liveValueText: `ET=${helpEtSec.toFixed(1)}s / PT=5.0s · Q=${r4_out ? 'TRUE' : 'FALSE'}`,
+              address: 'T1_HELP',
+              symbol: 'TON',
+              blockType: 'TON · IEC_TIMER',
+              active: nw4_out,
+              powerIn: nw4_in,
+              powerOut: nw4_out,
+              wireRef: 'Instance DB: T1_HELP (Time)',
+              description: 'تايمر تأخير تشغيل لمدة 5 ثواني قبل إيقاف الكاروسيل بسبب HELP.',
               blockRows: [
-                { label: 'IN', value: r4_in ? 'TRUE' : 'FALSE', highlight: r4_in },
                 { label: 'PT', value: 'T#5.0s' },
-                { label: 'ET', value: `${helpEtSec.toFixed(1)}s`, highlight: r4_in && !r4_out },
-                { label: 'Q', value: r4_out ? 'TRUE' : 'FALSE', highlight: r4_out },
+                { label: 'ET', value: `${helpEtSec.toFixed(1)}s`, highlight: nw4_in },
+                { label: 'Q', value: nw4_out ? 'TRUE' : 'FALSE', highlight: nw4_out },
               ],
+              liveValueText: `ET=${helpEtSec.toFixed(1)}s / 5.0s`,
             },
             {
-              id: 'r4-m102',
+              id: 'nw4-m102',
               col: 6,
               kind: 'COIL',
-              address: 'M10.2',
+              address: '%M10.2',
               symbol: 'HELP_STOP',
-              subLabel: 'Elapsed ≥ 5s',
-              active: r4_out,
-              powerIn: r4_out,
-              powerOut: r4_out,
-              wireRef: 'ذاكرة داخلية M10.2 تدخل على مانع التشغيل في Network 005',
-              description: 'بعد مرور 5 ثواني كاملة على HELP يتفعل M10.2 لإيقاف السير.',
-              liveValueText: r4_out ? 'TRUE' : 'FALSE',
+              active: nw4_out,
+              powerIn: nw4_out,
+              powerOut: nw4_out,
+              wireRef: 'بيت ذاكرة داخلي — يدخل في موانع التشغيل Network 05',
+              description: 'أمر إيقاف الكاروسيل بعد انتهاء مهلة الـ 5 ثواني.',
+              liveValueText: nw4_out ? 'TRUE (إيقاف)' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 05 ====================
     {
-      num: '005',
-      section: 'INTERLOCK',
-      titleAr: 'تجميع شروط منع التشغيل (Interlocks)',
-      comment: 'Motor overtemp, any station STOP, or 5s HELP timeout inhibits conveyor run',
+      num: '05',
+      section: 'تشغيل الإنفرتر',
+      titleAr: 'تجميع موانع التشغيل (Run Inhibit)',
+      explanationAr:
+        'أي سبب يمنع الكاروسيل إنه يلف بيتجمع في %M10.3: ارتفاع حرارة الموتور (%I0.1)، أو سلكتور STOP من الشمال (%I0.4) أو اليمين (%I0.7)، أو انتهاء مهلة الـ 5 ثواني لطلب المساعدة (%M10.2).',
+      wiringNoteAr: 'المداخل %I0.1 و %I0.4 و %I0.7 + خرج تايمر المهلة %M10.2.',
       railLive: rail,
-      outputEnergized: r5_out,
+      outputEnergized: nw5_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r5_out,
+          tailEnergized: nw5_out,
           elements: [
             {
-              id: 'r5-i01',
+              id: 'nw5-i01',
               col: 1,
               kind: 'NO',
-              address: 'I0.1',
+              address: '%I0.1',
               symbol: 'MOT_HOT',
-              subLabel: 'حرارة الموتور',
               active: motorHot,
               powerIn: rail,
-              powerOut: r5_b0,
-              wireRef: 'مدخل PLC I0.1 — حساس الثيرموستور / الأوفرلود الحراري للموتور',
-              description: 'يفصل التشغيل فوراً لحماية الموتور عند ارتفاع درجة الحرارة.',
-              liveValueText: motorHot ? 'TRUE (سخونة)' : 'FALSE (طبيعي)',
+              powerOut: nw5_b0,
+              wireRef: 'سويتش حرارة الموتور → I0.1',
+              description: 'منع التشغيل عند سخونة الموتور.',
+              liveValueText: motorHot ? 'TRUE (سخونة)' : 'FALSE',
             },
             {
-              id: 'r5-m103',
+              id: 'nw5-m103',
               col: 6,
               kind: 'COIL',
-              address: 'M10.3',
+              address: '%M10.3',
               symbol: 'RUN_INHIBIT',
-              subLabel: 'Block V20 Run',
-              active: r5_out,
-              powerIn: r5_out,
-              powerOut: r5_out,
-              wireRef: 'ذاكرة داخلية M10.3 تفتح كونتاكت NC في Network 006 لإيقاف Q0.1',
-              description: 'عندما تكون TRUE تمنع تفعيل ريلاي تشغيل الإنفرتر Q0.1.',
-              liveValueText: r5_out ? 'TRUE (منع)' : 'FALSE (مسموح)',
+              active: nw5_out,
+              powerIn: nw5_out,
+              powerOut: nw5_out,
+              wireRef: 'بيت ذاكرة داخلي — يفصل المخرج Q0.1 في Network 06',
+              description: 'مانع التشغيل المجمّع للكاروسيل.',
+              liveValueText: nw5_out ? 'TRUE (ممنوع)' : 'FALSE (مسموح)',
             },
           ],
         },
         {
           rowIndex: 1,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r5_b1,
+          tailEnergized: nw5_b1,
           elements: [
             {
-              id: 'r5-i04',
+              id: 'nw5-i04',
               col: 1,
               kind: 'NO',
-              address: 'I0.4',
+              address: '%I0.4',
               symbol: 'STOP_LEFT',
-              subLabel: 'شيت 8 · طرف 4 (1–8)',
               active: d.ins[4],
               powerIn: rail,
-              powerOut: r5_b1,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 4 → جلاند #10 → X1.I0.4 → PLC I0.4',
-              description: 'إيقاف فوري للخط عند تحويل سلكتور أي ستيشن أيسر لوضع STOP.',
+              powerOut: nw5_b1,
+              wireRef: 'خط STOP ستيشنات الشمال (1–8) → X1.I0.4 → I0.4',
+              description: 'سلكتور وقف من الجنب الشمال.',
               liveValueText: d.ins[4] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 2,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r5_b2,
+          tailEnergized: nw5_b2,
           elements: [
             {
-              id: 'r5-i07',
+              id: 'nw5-i07',
               col: 1,
               kind: 'NO',
-              address: 'I0.7',
+              address: '%I0.7',
               symbol: 'STOP_RIGHT',
-              subLabel: 'شيت 9 · طرف 4 (9–16)',
               active: d.ins[7],
               powerIn: rail,
-              powerOut: r5_b2,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 4 → جلاند #11 → X1.I0.7 → PLC I0.7',
-              description: 'إيقاف فوري للخط عند تحويل سلكتور أي ستيشن أيمن لوضع STOP.',
+              powerOut: nw5_b2,
+              wireRef: 'خط STOP ستيشنات اليمين (9–16) → X1.I0.7 → I0.7',
+              description: 'سلكتور وقف من الجنب اليمين.',
               liveValueText: d.ins[7] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 3,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          tailEnergized: r5_b3,
+          tailEnergized: nw5_b3,
           elements: [
             {
-              id: 'r5-m102',
+              id: 'nw5-m102',
               col: 1,
               kind: 'NO',
-              address: 'M10.2',
+              address: '%M10.2',
               symbol: 'HELP_STOP',
-              subLabel: 'انتهاء مهلة 5s',
               active: d.hs,
               powerIn: rail,
-              powerOut: r5_b3,
-              wireRef: 'خرج تايمر T1 في Network 004',
-              description: 'يوقف الخط بعد استمرار طلب المساعدة 5 ثواني متواصلة.',
+              powerOut: nw5_b3,
+              wireRef: 'خرج تايمر T1 من Network 04',
+              description: 'انتهاء مهلة الـ 5 ثواني لطلب المساعدة.',
               liveValueText: d.hs ? 'TRUE' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 06 ====================
     {
-      num: '006',
-      section: 'RUN',
-      titleAr: 'أمر تشغيل ريلاي الإنفرتر R2 (SINAMICS V20)',
-      comment: 'Hardware-latched 2K1 (2S1.3 + K1.13-14, Sheet 2) feeds I0.0 + NC M10.3 → Q0.1 (R2 → V20 8↔13)',
+      num: '06',
+      section: 'تشغيل الإنفرتر',
+      titleAr: 'أمر تشغيل الإنفرتر عبر ريليه R2',
+      explanationAr:
+        'المخرج %Q0.1 بيلقط ريليه R2 علشان يدي أمر التشغيل للإنفرتر بشرطين توالي: إن كونتاكتور الأمان K1 يكون ساحب (%I0.0 = 1) ومافيش أي مانع تشغيل (%M10.3 = 0). لو أي شرط وقع، R2 بيفصل والإنفرتر يقف فوراً.',
+      wiringNoteAr: 'المخرج %Q0.1 (مجموعة 1L) ← ملف ريليه R2 ← تلامس NO (طرف 8 و 13 على الإنفرتر V20).',
       railLive: rail,
-      outputEnergized: r6_out,
+      outputEnergized: nw6_out,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r6_p2,
+          tailEnergized: nw6_p2,
           elements: [
             {
-              id: 'r6-i00',
+              id: 'nw6-i00',
               col: 1,
               kind: 'NO',
-              address: 'I0.0',
-              symbol: '2K1_MOTOR_RUN',
-              subLabel: 'شيت 4 · K1.T2→I0.0',
+              address: '%I0.0',
+              symbol: '2K1_RUN',
               active: d.ins[0],
               powerIn: rail,
-              powerOut: r6_p1,
-              wireRef: 'شيت 2 و 4: تثبيت 2K1 هاردوير عبر 2S1.3 و K1(13-14)، وقطب K1(L2→T2) يبعث +24V إلى PLC I0.0',
-              description: 'يؤكد للـ PLC أن سلسلة الأمان مغلقة وكونتاكتور 2K1 لاقط ومثبّت هاردوير وموصل 220V للإنفرتر.',
-              liveValueText: d.ins[0] ? 'TRUE' : 'FALSE',
+              powerOut: nw6_p1,
+              wireRef: 'قطب K1.T2 (+24V) → مدخل PLC I0.0',
+              description: 'إثبات إن دائرة الأمان مقفولة وكونتاكتور K1 ساحب.',
+              liveValueText: d.ins[0] ? 'TRUE (K1 ساحب)' : 'FALSE (K1 فاصل)',
             },
             {
-              id: 'r6-inh',
+              id: 'nw6-m103',
               col: 2,
               kind: 'NC',
-              address: 'M10.3',
+              address: '%M10.3',
               symbol: 'RUN_INHIBIT',
-              subLabel: 'بدون مانع تشغيل',
               active: !runInhibit,
-              powerIn: r6_p1,
-              powerOut: r6_p2,
-              wireRef: 'كونتاكت مغلق NC من Network 005 — يفتح عند الحرارة I0.1 أو STOP أو HELP 5s',
-              description: 'يسمح بمرور الإشارة فقط في غياب أي مانع تشغيل.',
-              liveValueText: runInhibit ? 'OPEN (مانع نشط)' : 'CLOSED (سليم)',
+              powerIn: nw6_p1,
+              powerOut: nw6_p2,
+              wireRef: 'ناتج Network 05 (نقطة مغلقة NC)',
+              description: 'يسمح بالتشغيل فقط في حالة عدم وجود أي مانع.',
+              liveValueText: runInhibit ? 'مانع نشط (مفتوحة)' : 'لا مانع (مغلقة)',
             },
             {
-              id: 'r6-q01',
+              id: 'nw6-q01',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.1',
-              symbol: 'R2_DRIVE_RUN',
-              subLabel: 'R2 (أطراف 8↔13)',
-              active: r6_out,
-              powerIn: r6_p2,
-              powerOut: r6_out,
-              wireRef: 'شيت 1 و 5: مخرج Q0.1 (مشترك هاردوير 1L) → ملف R2 (A1) → تلامس R2 (11-14) يقفل 8↔13 في V20',
-              description: 'يشغّل ريلاي R2 الذي يغلق أمر التشغيل DI1 على إنفرتر SINAMICS V20 (مع كوبري 14↔12).',
-              liveValueText: r6_out ? 'ON (24V)' : 'OFF (0V)',
-            },
-          ],
-        },
-      ],
-    },
-    {
-      num: '007',
-      section: 'ANALOG',
-      titleAr: 'تحويل زمن الدورة Task time عكسياً إلى 0–10V (SB 1232 AQ)',
-      comment: 'NORM_X (0.50..5.00 MIN) + Inverse SCALE_X (27648..2765) → QW80 (lower Task time = faster V20)',
-      railLive: rail,
-      outputEnergized: r7_out,
-      branches: [
-        {
-          rowIndex: 0,
-          tailEnergized: r7_en,
-          elements: [
-            {
-              id: 'r7-q01',
-              col: 1,
-              kind: 'NO',
-              address: 'Q0.1',
+              address: '%Q0.1',
               symbol: 'R2_V20_RUN',
-              subLabel: 'Enable Analog',
-              active: d.qs[1],
-              powerIn: rail,
-              powerOut: r7_en,
-              wireRef: 'يخرج الجهد الأنالوج فقط أثناء تفعيل أمر التشغيل Q0.1',
-              description: 'عند توقف Q0.1 يتم تصفير خرج الأنالوج QW80 إلى 0V.',
-              liveValueText: d.qs[1] ? 'TRUE' : 'FALSE',
-            },
-            {
-              id: 'r7-norm',
-              col: 2,
-              colSpan: 2,
-              kind: 'BLOCK',
-              blockType: 'NORM_X (Real)',
-              address: 'DB1.Task_Time',
-              symbol: '0.50..5.00 MIN → 0..1',
-              active: r7_en,
-              powerIn: r7_en,
-              powerOut: r7_en,
-              wireRef: 'قيمة Task time (بالدقائق) القادمة من شاشة KTP400 عبر PROFINET',
-              description: 'يحوّل زمن الدورة (0.50 إلى 5.00 دقائق) إلى نسبة معيارية بين 0.0 و 1.0.',
-              liveValueText: `VAL=${taskMin.toFixed(2)} MIN → OUT=${normVal.toFixed(2)}`,
-              blockRows: [
-                { label: 'MIN / MAX', value: '0.50 / 5.00m' },
-                { label: 'VALUE', value: `${taskMin.toFixed(2)} MIN`, highlight: r7_en },
-                { label: 'OUT', value: normVal.toFixed(2), highlight: r7_en },
-              ],
-            },
-            {
-              id: 'r7-scale',
-              col: 4,
-              colSpan: 2,
-              kind: 'BLOCK',
-              blockType: 'SCALE_X (عكسي) → QW80',
-              address: 'QW80 (SB 1232 AQ · X19)',
-              symbol: '27648..2765 → 10..1V',
-              active: r7_out,
-              powerIn: r7_en,
-              powerOut: r7_out,
-              wireRef: 'شيت 1 و 5: كارت SB 1232 AQ روزتة X19 — طرف AQ0 (سلك 2 → V20 AI1) وطرف 0M (سلك 5 → V20 0V)',
-              description: 'تحويل عكسي: MIN=27648 (10V عند 0.50 MIN) و MAX=2765 (1V عند 5.00 MIN) — كلما قلّ الوقت زادت السرعة.',
-              liveValueText: `${d.aqRaw} (${d.aqVolts.toFixed(2)}V · ${s.iv.hz.toFixed(1)}Hz)`,
-              blockRows: [
-                { label: 'MIN / MAX', value: '27648 / 2765' },
-                { label: 'RAW / V', value: `${d.aqRaw} · ${d.aqVolts.toFixed(1)}V`, highlight: r7_out },
-                { label: 'V20', value: `${s.iv.hz.toFixed(1)} Hz`, highlight: s.iv.hz > 0.3 },
-              ],
-            },
-            {
-              id: 'r7-qw80',
-              col: 6,
-              kind: 'COIL',
-              address: 'QW80',
-              symbol: 'SB1232_AQ0_SPD',
-              subLabel: `${d.aqVolts.toFixed(1)}V (X19 · 2/5)`,
-              active: r7_out,
-              powerIn: r7_out,
-              powerOut: r7_out,
-              wireRef: 'شيت 1 و 5: كارت SB 1232 AQ (6ES7 232-4HA30-0XB0) روزتة X19 → طرف 2 و 5 في الإنفرتر V20',
-              description: 'الخرج التناظري الفعلي 0–10V على كارت SB 1232 AQ المتصل بالإنفرتر SINAMICS V20.',
-              liveValueText: `${d.aqVolts.toFixed(2)}V (${d.aqRaw})`,
+              active: nw6_out,
+              powerIn: nw6_p2,
+              powerOut: nw6_out,
+              wireRef: 'PLC Q0.1 → ملف ريليه R2 → أطراف (8 و 13) بالإنفرتر',
+              description: 'أمر تشغيل الإنفرتر SINAMICS V20 في وضع AUTO.',
+              liveValueText: nw6_out ? 'ON (24V)' : 'OFF (0V)',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 07 ====================
     {
-      num: '008',
-      section: 'COUNTER',
-      titleAr: 'عدّاد الإنتاج الصاعد CTU (ليميت سويتش I0.2)',
-      comment: 'Roller limit switch I0.2 feeds CTU CU directly (IEC CTU detects rising edge internally)',
+      num: '07',
+      section: 'تشغيل الإنفرتر',
+      titleAr: 'تحويل زمن اللفة إلى سرعة تناظرية 0–10V (%QW80)',
+      explanationAr:
+        'تحويل زمن اللفة المضبوط من الشاشة (0.50 إلى 5.00 دقيقة) عكسياً عبر NORM_X و SCALE_X إلى خرج تناظري من 10V إلى 1V على %QW80 بشكل مستمر أثناء تشغيل المعالج.',
+      wiringNoteAr: 'كارت الإشارة SB 1232 AQ (روزتة X19) ← طرف 2 (AI1) وطرف 5 (0V) على الإنفرتر V20.',
       railLive: rail,
-      outputEnergized: rail && s.count >= s.tgt,
+      outputEnergized: nw7_en && d.aqVolts > 0,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: rail && s.count >= s.tgt,
+          tailEnergized: nw7_en,
           elements: [
             {
-              id: 'r8-i02',
+              id: 'nw7-m12',
               col: 1,
               kind: 'NO',
-              address: 'I0.2',
-              symbol: 'CNT_LIMIT_SW',
-              subLabel: 'ليميت سويتش العدّاد',
-              active: d.ins[2],
-              powerIn: rail,
-              powerOut: r8_cu,
-              wireRef: 'شيت 4: ليميت سويتش أفقي بذراع وعجلة عبر جلاند #7 → X1.I0.2 → PLC I0.2',
-              description: 'يدخل مباشرة على مدخل CU في عدّاد CTU (العدّاد يكتشف الحافة الصاعدة داخلياً في سيمنز).',
-              liveValueText: d.ins[2] ? 'TRUE (نبضة)' : 'FALSE',
-            },
-            {
-              id: 'r8-ctu',
-              col: 2,
-              colSpan: 2,
-              kind: 'BLOCK',
-              blockType: 'CTU · C1 (IEC_COUNTER)',
-              address: 'C1 / DB1.Actual',
-              symbol: 'PROD_COUNTER',
-              active: rail && s.count >= s.tgt,
-              powerIn: r8_cu,
-              powerOut: rail && s.count >= s.tgt,
-              wireRef: 'عدّاد الإنتاج المعروض في شاشة 02_Target بحقل Actul على شاشة KTP400',
-              description: 'يعدّ القطع المنتجة مقارنة بالتارجت PV، ويُصفّر عبر زر Reset Target (M3.0) في شاشة المشرف.',
-              liveValueText: `CV=${s.count} / PV=${s.tgt}`,
-              blockRows: [
-                { label: 'CU', value: d.ins[2] ? '↑ PULSE' : 'FALSE', highlight: d.ins[2] },
-                { label: 'R (M3.0)', value: 'Reset Target' },
-                { label: 'PV (Tgt)', value: `${s.tgt}` },
-                { label: 'CV (Act)', value: `${s.count}`, highlight: s.count > 0 },
-              ],
-            },
-            {
-              id: 'r8-done',
-              col: 6,
-              kind: 'COIL',
-              address: 'M10.4',
-              symbol: 'TARGET_REACHED',
-              subLabel: `CV ≥ ${s.tgt}`,
-              active: rail && s.count >= s.tgt,
-              powerIn: rail && s.count >= s.tgt,
-              powerOut: rail && s.count >= s.tgt,
-              wireRef: 'علم داخلي يرتفع عند وصول الإنتاج الفعلي للهدف المطلوب',
-              description: 'يصبح TRUE عندما يبلغ العدد الفعلي التارجت المحدد في الشاشة.',
-              liveValueText: s.count >= s.tgt ? 'TRUE (اكتمل)' : `FALSE (${s.count}/${s.tgt})`,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      num: '009',
-      section: 'MATH',
-      titleAr: 'حساب الفرق عن التارجت (Actual − Target)',
-      comment: 'Continuous subtraction (M1.2 AlwaysTRUE) updates DB1.Difference on HMI 02_Target',
-      railLive: rail,
-      outputEnergized: r9_en,
-      branches: [
-        {
-          rowIndex: 0,
-          tailEnergized: r9_en,
-          elements: [
-            {
-              id: 'r9-en',
-              col: 1,
-              kind: 'NO',
-              address: 'M1.2',
+              address: '%M1.2',
               symbol: 'AlwaysTRUE',
-              subLabel: 'System MB1',
               active: rail,
               powerIn: rail,
-              powerOut: r9_en,
-              wireRef: 'System Memory Bit M1.2 (AlwaysTRUE) — تنفيذ مستمر كل دورة Scan في OB1',
-              description: 'حساب مستمر للفرق بين الفعلي والتارجت وتحديث DB1.Difference.',
+              powerOut: nw7_en,
+              wireRef: 'System Memory MB1',
+              description: 'تحديث خرج السرعة التناظري %QW80 مع أي تعديل من شاشة KTP400.',
               liveValueText: rail ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r9-sub',
+              id: 'nw7-norm',
               col: 2,
               colSpan: 2,
               kind: 'BLOCK',
-              blockType: 'SUB (Int)',
-              address: 'DB1.Difference',
-              symbol: 'Actual − Target',
-              active: r9_en,
-              powerIn: r9_en,
-              powerOut: r9_en,
-              wireRef: 'يُرسل عبر PROFINET إلى حقل Diffrence في شاشة 02_Target (KTP400)',
-              description: 'ناتج طرح التارجت من الإنتاج الفعلي (سالب: المتبقي، موجب: الفائض).',
-              liveValueText: `${s.count} - ${s.tgt} = ${diff >= 0 ? `+${diff}` : diff}`,
+              address: 'NORM_X',
+              symbol: 'Real → Real',
+              blockType: 'NORM_X (Real)',
+              active: nw7_en,
+              powerIn: nw7_en,
+              powerOut: nw7_en,
+              wireRef: 'قراءة DB1.Task_Time من شاشة KTP400',
+              description: 'تطبيع زمن اللفة (0.50..5.00 MIN) إلى نسبة (0.0..1.0) بشكل مستمر.',
               blockRows: [
-                { label: 'IN1 (Act)', value: `${s.count}` },
-                { label: 'IN2 (Tgt)', value: `${s.tgt}` },
-                { label: 'OUT', value: diff >= 0 ? `+${diff}` : `${diff}`, highlight: true },
+                { label: 'MIN', value: `${TASK_TIME_MIN.toFixed(2)}m` },
+                { label: 'VAL', value: `${taskMin.toFixed(2)}m`, highlight: nw7_en },
+                { label: 'MAX', value: `${TASK_TIME_MAX.toFixed(2)}m` },
+                { label: 'OUT', value: normVal.toFixed(2), highlight: nw7_en },
               ],
+              liveValueText: `NORM=${normVal.toFixed(2)}`,
             },
             {
-              id: 'r9-out',
-              col: 6,
-              kind: 'COIL',
-              address: 'DB1.Diff',
-              symbol: 'HMI_DIFF_OUT',
-              subLabel: diff >= 0 ? `+${diff}` : `${diff}`,
-              active: r9_en,
-              powerIn: r9_en,
-              powerOut: r9_en,
-              wireRef: 'متغير DB1.Difference المرتبط بحقل Diffrence في شاشة 02_Target',
-              description: 'قيمة الفرق المحسوبة (Actul − Target) على شاشة KTP400.',
-              liveValueText: diff >= 0 ? `+${diff}` : `${diff}`,
+              id: 'nw7-scale',
+              col: 4,
+              colSpan: 2,
+              kind: 'BLOCK',
+              address: 'SCALE_X',
+              symbol: '→ %QW80',
+              blockType: 'SCALE_X (Int)',
+              active: nw7_en && d.aqVolts > 0,
+              powerIn: nw7_en,
+              powerOut: nw7_en,
+              wireRef: 'كارت SB 1232 AQ X19 → طرف 2 (AI1) و 5 (0V) بالإنفرتر',
+              description: 'تحويل عكسي إلى 27648..2765 وكتابته مباشرة في عنوان الخرج التناظري %QW80 (10V–1V).',
+              blockRows: [
+                { label: 'MIN', value: '27648 (10V)' },
+                { label: 'MAX', value: '2765 (1V)' },
+                { label: 'OUT', value: `%QW80=${d.aqRaw}`, highlight: nw7_en },
+                { label: 'AQ0', value: `${d.aqVolts.toFixed(2)}V`, highlight: nw7_en },
+              ],
+              liveValueText: `%QW80=${d.aqRaw} (${d.aqVolts.toFixed(2)}V)`,
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 08 ====================
     {
-      num: '010',
-      section: 'CLOCK',
-      titleAr: 'نبضة الفلاش الدورية 1Hz (Clock MB0: M0.5)',
-      comment: 'Clock Memory Byte MB0 bit M0.5 (Clock_1Hz · 500ms) drives shared flasher M10.5',
+      num: '08',
+      section: 'العدّاد والإنتاج',
+      titleAr: 'عدّاد الإنتاج الصاعد بالذاكرة المحتفظة Retain (CTU)',
+      explanationAr:
+        'مع كل نبضة من ليميت سويتش العدّاد (%I0.2)، يزيد العدّاد الصاعد CTU قيمة الإنتاج الفعلي (DB1.Actual) بشكل مستمر. خاصية Retain (الذاكرة المحتفظة) مفعّلة على العدّاد وبيانات DB1 ليظل العدد محفوظاً عند انقطاع الكهرباء وعودتها، ولا يُصفّر إلا يدوياً عبر زر Reset Target (%M3.0).',
+      wiringNoteAr: 'ليميت سويتش العدّاد ← مدخل %I0.2 · زر Reset Target من شاشة KTP400 ← %M3.0 · حفظ Retain في ذاكرة S7-1200.',
       railLive: rail,
-      outputEnergized: r10_out,
+      outputEnergized: nw8_cu,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r10_out,
+          tailEnergized: nw8_cu,
           elements: [
             {
-              id: 'r10-clk',
+              id: 'nw8-i02',
               col: 1,
               kind: 'NO',
-              address: 'M0.5',
-              symbol: 'Clock_1Hz',
-              subLabel: 'Clock MB0 · 500ms',
-              active: pulse,
+              address: '%I0.2',
+              symbol: 'CNT_LIMIT',
+              active: d.ins[2],
               powerIn: rail,
-              powerOut: r10_out,
-              wireRef: 'Clock Memory Byte MB0 (بت M0.5 = 1Hz) مفعّل في CPU 1215C Hardware Config',
-              description: 'بت الساعة القياسي 1Hz في S7-1200 (نصف ثانية ON ونصف ثانية OFF).',
-              liveValueText: pulse ? 'HIGH (1)' : 'LOW (0)',
+              powerOut: nw8_cu,
+              wireRef: 'ليميت سويتش العدّاد → X1.I0.2 → I0.2',
+              description: 'نبضة عدّ كل دورة أو قطعة على خط الكاروسيل.',
+              liveValueText: d.ins[2] ? 'TRUE (نبضة)' : 'FALSE',
             },
             {
-              id: 'r10-m105',
-              col: 6,
-              kind: 'COIL',
-              address: 'M10.5',
-              symbol: 'BLINK_1HZ',
-              subLabel: 'Flasher Pulse',
-              active: r10_out,
-              powerIn: r10_out,
-              powerOut: r10_out,
-              wireRef: 'نبضة الفلاش الموحدة المستخدمة في Networks 011 و 012',
-              description: 'نبضة الفلاش المشتركة لعمود الإشارة ولمبات الجانبين.',
-              liveValueText: r10_out ? 'ON' : 'OFF',
+              id: 'nw8-ctu',
+              col: 2,
+              colSpan: 3,
+              kind: 'BLOCK',
+              address: 'C1_PROD [Retain]',
+              symbol: 'CTU',
+              blockType: 'CTU · IEC_COUNTER (Retain)',
+              active: nw8_cu,
+              powerIn: nw8_cu,
+              powerOut: nw8_cu,
+              wireRef: 'CU: %I0.2 · R: %M3.0 · CV → DB1.Actual (Retain ON)',
+              description: 'عدّاد صاعد مستمر بالذاكرة المحتفظة Retain يحفظ العدد عند فصل الكهرباء ولا يُصفّر إلا يدوياً عبر %M3.0.',
+              blockRows: [
+                { label: 'R', value: '%M3.0 (Reset Target)' },
+                { label: 'PV', value: '32767' },
+                { label: 'CV', value: `DB1.Actual = ${s.count}`, highlight: nw8_cu || s.count > 0 },
+              ],
+              liveValueText: `CV=${s.count} (Retain · Target=${s.tgt})`,
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 09 ====================
     {
-      num: '011',
-      section: 'TOWER',
-      titleAr: 'عمود الإشارة الضوئي (أحمر / أخضر / أصفر)',
-      comment: 'Q0.2 RED flashes on M10.0 (NC I0.0 | I0.1 | I0.5 | I1.0) · Q0.3 GRN steady on Q0.1 & NC HELP · Q0.4 YEL flashes on HELP/STOP & NC M10.0',
+      num: '09',
+      section: 'العدّاد والإنتاج',
+      titleAr: 'حساب الفرق بين الإنتاج الفعلي والتارجت (SUB)',
+      explanationAr:
+        'حساب الفرق بين الإنتاج الفعلي والتارجت (DB1.Actual − DB1.Target) عبر تعليمة الطرح SUB وتخزين الناتج في DB1.Difference لعرضه على شاشة KTP400 وشاشة العرض.',
+      wiringNoteAr: 'عملية حسابية داخل Data Block DB1 تُعرض على شاشة KTP400 وشاشة العرض (TV) عبر الشبكة.',
       railLive: rail,
-      outputEnergized: d.qs[2] || d.qs[3] || d.qs[4],
+      outputEnergized: nw9_en,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r11_red_p2,
+          tailEnergized: nw9_en,
           elements: [
             {
-              id: 'r11-emg',
+              id: 'nw9-m12',
               col: 1,
               kind: 'NO',
-              address: 'M10.0',
+              address: '%M1.2',
+              symbol: 'AlwaysTRUE',
+              active: rail,
+              powerIn: rail,
+              powerOut: nw9_en,
+              wireRef: 'System Memory MB1',
+              description: 'تحديث قيمة الفرق في كل دورة مسح Scan Cycle.',
+              liveValueText: rail ? 'TRUE' : 'FALSE',
+            },
+            {
+              id: 'nw9-sub',
+              col: 2,
+              colSpan: 3,
+              kind: 'BLOCK',
+              address: 'SUB',
+              symbol: 'Actual − Target',
+              blockType: 'SUB (Int)',
+              active: nw9_en,
+              powerIn: nw9_en,
+              powerOut: nw9_en,
+              wireRef: 'DB1.DBW0 − DB1.DBW2 → DB1.DBW4 (DB1.Difference)',
+              description: 'طرح التارجت من الإنتاج الفعلي وكتابة الناتج مباشرة في DB1.Difference.',
+              blockRows: [
+                { label: 'IN1', value: `DB1.Actual = ${s.count}` },
+                { label: 'IN2', value: `DB1.Target = ${s.tgt}` },
+                {
+                  label: 'OUT',
+                  value: `DB1.Diff = ${diff > 0 ? `+${diff}` : `${diff}`}`,
+                  highlight: nw9_en,
+                },
+              ],
+              liveValueText: `Diff = ${diff >= 0 ? `+${diff}` : `${diff}`}`,
+            },
+          ],
+        },
+      ],
+    },
+
+    // ==================== NETWORK 10 ====================
+    {
+      num: '10',
+      section: 'النبضات والمؤشرات',
+      titleAr: 'نبضة الفلاش الموحدة 1Hz (Clock Memory)',
+      explanationAr:
+        'السطر ده بياخد نبضة الساعة الداخلية (%M0.5) اللي بتفتح نص ثانية وتقفل نص ثانية (تردد 1 هرتز) ويطلعها على %M10.5 علشان كل لمبات البرج ولمبات الستيشنات تومض بنفس الإيقاع المنتظم.',
+      wiringNoteAr: 'Clock Memory Byte MB0 داخل معالج S7-1200 CPU 1215C.',
+      railLive: rail,
+      outputEnergized: nw10_out,
+      branches: [
+        {
+          rowIndex: 0,
+          tailEnergized: nw10_out,
+          elements: [
+            {
+              id: 'nw10-m05',
+              col: 1,
+              kind: 'NO',
+              address: '%M0.5',
+              symbol: 'Clock_1Hz',
+              active: nw10_out,
+              powerIn: rail,
+              powerOut: nw10_out,
+              wireRef: 'Clock Memory MB0.5 (500ms ON / 500ms OFF)',
+              description: 'نبضة ساعة داخلية جاهزة من المعالج بتردد 1Hz.',
+              liveValueText: nw10_out ? 'HIGH (1)' : 'LOW (0)',
+            },
+            {
+              id: 'nw10-m105',
+              col: 6,
+              kind: 'COIL',
+              address: '%M10.5',
+              symbol: 'BLINK_1HZ',
+              active: nw10_out,
+              powerIn: nw10_out,
+              powerOut: nw10_out,
+              wireRef: 'بيت نبضة موحد لـ Q0.2 و Q0.4 و Q0.5 و Q0.6',
+              description: 'خرج نبضة الفلاش الموحدة للمبات التحذير والستيشنات.',
+              liveValueText: nw10_out ? 'HIGH (1)' : 'LOW (0)',
+            },
+          ],
+        },
+      ],
+    },
+
+    // ==================== NETWORK 11 ====================
+    {
+      num: '11',
+      section: 'برج الإشارة',
+      titleAr: 'لمبة البرج الحمراء — فلاش طوارئ (Q0.2)',
+      explanationAr:
+        'أول ما تحصل أي حالة طوارئ أو فصل أمان أو سخونة موتور (%M10.0)، بتضرب مع نبضة الفلاش (%M10.5) علشان تنوّر اللمبة الحمراء (%Q0.2) في برج الإشارة بشكل متقطع واضح لكل الصالة.',
+      wiringNoteAr: 'المخرج %Q0.2 ← مباشر للمبة البرج الحمراء 5H3 (طرف 19، بدون ريليه وسيط).',
+      railLive: rail,
+      outputEnergized: nw11_out,
+      branches: [
+        {
+          rowIndex: 0,
+          tailEnergized: nw11_p2,
+          elements: [
+            {
+              id: 'nw11-m100',
+              col: 1,
+              kind: 'NO',
+              address: '%M10.0',
               symbol: 'EMG_ACTIVE',
-              subLabel: 'حبل/طوارئ/سخونة',
               active: emgPlc,
               powerIn: rail,
-              powerOut: r11_red_p1,
-              wireRef: 'فرع اللمبة الحمراء — يتفعل عند M10.0 (NC I0.0 أو I0.1 أو I0.5 أو I1.0)',
-              description: 'يشغّل اللمبة الحمراء بشكل متقطع مع نبضة M10.5 عند أي طوارئ أو حبل أو فصل سلسلة الأمان أو سخونية موتور.',
+              powerOut: nw11_p1,
+              wireRef: 'ناتج Network 02',
+              description: 'حالة الطوارئ أو فصل الأمان أو السخونة.',
               liveValueText: emgPlc ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r11-blk1',
+              id: 'nw11-m105',
               col: 2,
               kind: 'NO',
-              address: 'M10.5',
+              address: '%M10.5',
               symbol: 'BLINK_1HZ',
-              subLabel: 'فلاش 1Hz (M0.5)',
               active: pulse,
-              powerIn: r11_red_p1,
-              powerOut: r11_red_p2,
-              wireRef: 'نبضة 500ms من Network 010',
-              description: 'يجعل اللمبة الحمراء تومض للفت الانتباه الفوري.',
+              powerIn: nw11_p1,
+              powerOut: nw11_p2,
+              wireRef: 'نبضة الفلاش من Network 10',
+              description: 'تقطيع الإشارة لعمل فلاش منتظم كل ثانية.',
               liveValueText: pulse ? 'HIGH' : 'LOW',
             },
             {
-              id: 'r11-q02',
+              id: 'nw11-q02',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.2',
+              address: '%Q0.2',
               symbol: 'LAMP_RED',
-              subLabel: '5H3 طرف 19 (مباشر)',
-              active: d.qs[2],
-              powerIn: r11_red_p2,
-              powerOut: d.qs[2],
-              wireRef: 'شيت 5: مخرج PLC Q0.2 مباشر بدون ريليه → X1.Q0.2 → جلاند #9 → لمبة البرج الحمراء 5H3 (طرف 19)',
-              description: 'تومض أحمر عند فصل سلسلة الأمان/الحبل (I0.0=0) أو سخونية الموتور (I0.1) أو طوارئ الستيشنات (I0.5/I1.0).',
-              liveValueText: d.qs[2] ? 'ON' : 'OFF',
+              active: nw11_out,
+              powerIn: nw11_p2,
+              powerOut: nw11_out,
+              wireRef: 'PLC Q0.2 → X1.Q0.2 → لمبة البرج الحمراء 5H3',
+              description: 'مخرج اللمبة الحمراء في برج الإشارة.',
+              liveValueText: nw11_out ? 'ON (فلاش)' : 'OFF',
+            },
+          ],
+        },
+      ],
+    },
+
+    // ==================== NETWORK 12 ====================
+    {
+      num: '12',
+      section: 'برج الإشارة',
+      titleAr: 'لمبة البرج الخضراء — تشغيل سليم (Q0.3)',
+      explanationAr:
+        'اللمبة الخضراء (%Q0.3) بتنور ثابت طول ما الكاروسيل شغال (%Q0.1 = 1) ومافيش أي طلب مساعدة شغال (%M10.1 = 0). لو عامل طلب مساعدة، الخضراء بتطفي فوراً علشان الصفراء تنبّه المشرف.',
+      wiringNoteAr: 'المخرج %Q0.3 ← مباشر للمبة البرج الخضراء 5H4.1 (طرف 20، بدون ريليه وسيط).',
+      railLive: rail,
+      outputEnergized: nw12_out,
+      branches: [
+        {
+          rowIndex: 0,
+          tailEnergized: nw12_p2,
+          elements: [
+            {
+              id: 'nw12-q01',
+              col: 1,
+              kind: 'NO',
+              address: '%Q0.1',
+              symbol: 'R2_V20_RUN',
+              active: d.qs[1],
+              powerIn: rail,
+              powerOut: nw12_p1,
+              wireRef: 'أمر تشغيل الإنفرتر من Network 06',
+              description: 'إثبات إن الكاروسيل في حالة دوران فعلي.',
+              liveValueText: d.qs[1] ? 'TRUE' : 'FALSE',
+            },
+            {
+              id: 'nw12-m101',
+              col: 2,
+              kind: 'NC',
+              address: '%M10.1',
+              symbol: 'HELP_ANY',
+              active: !helpAny,
+              powerIn: nw12_p1,
+              powerOut: nw12_p2,
+              wireRef: 'ناتج Network 03 (نقطة مغلقة NC)',
+              description: 'تطفي اللمبة الخضراء عند وجود أي طلب مساعدة HELP.',
+              liveValueText: helpAny ? 'HELP نشط (مفتوحة)' : 'لا مساعدة (مغلقة)',
+            },
+            {
+              id: 'nw12-q03',
+              col: 6,
+              kind: 'COIL',
+              address: '%Q0.3',
+              symbol: 'LAMP_GRN',
+              active: nw12_out,
+              powerIn: nw12_p2,
+              powerOut: nw12_out,
+              wireRef: 'PLC Q0.3 → X1.Q0.3 → لمبة البرج الخضراء 5H4.1',
+              description: 'مخرج اللمبة الخضراء الثابتة في برج الإشارة.',
+              liveValueText: nw12_out ? 'ON (ثابت)' : 'OFF',
+            },
+          ],
+        },
+      ],
+    },
+
+    // ==================== NETWORK 13 ====================
+    {
+      num: '13',
+      section: 'برج الإشارة',
+      titleAr: 'لمبة البرج الصفراء — فلاش مساعدة أو وقف (Q0.4)',
+      explanationAr:
+        'لو أي ستيشن عملت طلب مساعدة (%I0.3 شمال أو %I0.6 يمين) أو إيقاف (%I0.4 شمال أو %I0.7 يمين) — بشرط إن مفيش طوارئ (%M10.0 = 0) — اللمبة الصفراء (%Q0.4) بتومض بنبضة 1Hz لتنبيه المشرف.',
+      wiringNoteAr: 'المخرج %Q0.4 ← مباشر للمبة البرج الصفراء 5H4.2 (طرف 22، بدون ريليه وسيط).',
+      railLive: rail,
+      outputEnergized: nw13_out,
+      branches: [
+        {
+          rowIndex: 0,
+          tailEnergized: nw13_p3,
+          elements: [
+            {
+              id: 'nw13-i03',
+              col: 1,
+              kind: 'NO',
+              address: '%I0.3',
+              symbol: 'HELP_LEFT',
+              active: d.ins[3],
+              powerIn: rail,
+              powerOut: nw13_b0,
+              wireRef: 'خط HELP الشمال → I0.3',
+              description: 'طلب مساعدة من الجنب الشمال.',
+              liveValueText: d.ins[3] ? 'TRUE' : 'FALSE',
+            },
+            {
+              id: 'nw13-m100',
+              col: 2,
+              kind: 'NC',
+              address: '%M10.0',
+              symbol: 'EMG_ACTIVE',
+              active: !emgPlc,
+              powerIn: nw13_or,
+              powerOut: nw13_p2,
+              wireRef: 'أولوية الطوارئ (NC): تمنع الصفراء لو الحمراء شغالة',
+              description: 'تُغلق فقط عند عدم وجود حالة طوارئ.',
+              liveValueText: emgPlc ? 'طوارئ نشطة (مفتوحة)' : 'طبيعي (مغلقة)',
+            },
+            {
+              id: 'nw13-m105',
+              col: 3,
+              kind: 'NO',
+              address: '%M10.5',
+              symbol: 'BLINK_1HZ',
+              active: pulse,
+              powerIn: nw13_p2,
+              powerOut: nw13_p3,
+              wireRef: 'نبضة الفلاش 1Hz من Network 10',
+              description: 'تقطيع إشارة اللمبة الصفراء بتردد 1Hz.',
+              liveValueText: pulse ? 'HIGH' : 'LOW',
+            },
+            {
+              id: 'nw13-q04',
+              col: 6,
+              kind: 'COIL',
+              address: '%Q0.4',
+              symbol: 'LAMP_YEL',
+              active: nw13_out,
+              powerIn: nw13_p3,
+              powerOut: nw13_out,
+              wireRef: 'PLC Q0.4 → X1.Q0.4 → لمبة البرج الصفراء 5H4.2',
+              description: 'مخرج اللمبة الصفراء التحذيرية في برج الإشارة.',
+              liveValueText: nw13_out ? 'ON (فلاش)' : 'OFF',
             },
           ],
         },
         {
           rowIndex: 1,
-          splitFromCol: 0,
-          tailEnergized: r11_grn_p2,
+          mergeAtCol: 2,
+          tailEnergized: nw13_b1,
           elements: [
             {
-              id: 'r11-run',
+              id: 'nw13-i06',
               col: 1,
               kind: 'NO',
-              address: 'Q0.1',
-              symbol: 'R2_V20_RUN',
-              subLabel: 'الخط شغّال',
-              active: d.qs[1],
+              address: '%I0.6',
+              symbol: 'HELP_RIGHT',
+              active: d.ins[6],
               powerIn: rail,
-              powerOut: r11_grn_p1,
-              wireRef: 'مخرج أمر تشغيل الإنفرتر Q0.1 من Network 006',
-              description: 'يضيء الأخضر ثابتاً عند تشغيل الخط بدون أي طلب مساعدة.',
-              liveValueText: d.qs[1] ? 'TRUE' : 'FALSE',
-            },
-            {
-              id: 'r11-nowarn',
-              col: 2,
-              kind: 'NC',
-              address: 'M10.1',
-              symbol: 'NO_HELP',
-              subLabel: 'بدون HELP',
-              active: !helpAny,
-              powerIn: r11_grn_p1,
-              powerOut: r11_grn_p2,
-              wireRef: 'يطفئ الأخضر فور ظهور طلب مساعدة HELP (I0.3 أو I0.6)',
-              description: 'يضمن ألا يضيء الأخضر أثناء طلب المساعدة.',
-              liveValueText: !helpAny ? 'CLOSED' : 'OPEN',
-            },
-            {
-              id: 'r11-q03',
-              col: 6,
-              kind: 'COIL',
-              address: 'Q0.3',
-              symbol: 'LAMP_GRN',
-              subLabel: '5H4.1 طرف 20 (مباشر)',
-              active: d.qs[3],
-              powerIn: r11_grn_p2,
-              powerOut: d.qs[3],
-              wireRef: 'شيت 5: مخرج PLC Q0.3 مباشر بدون ريليه → X1.Q0.3 → جلاند #9 → لمبة البرج الخضراء 5H4.1 (طرف 20)',
-              description: 'إضاءة خضراء ثابتة أثناء التشغيل الطبيعي للكاروسيل.',
-              liveValueText: d.qs[3] ? 'ON' : 'OFF',
+              powerOut: nw13_b1,
+              wireRef: 'خط HELP اليمين → I0.6',
+              description: 'طلب مساعدة من الجنب اليمين.',
+              liveValueText: d.ins[6] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 2,
-          splitFromCol: 0,
-          tailEnergized: r11_yel_en,
+          mergeAtCol: 2,
+          tailEnergized: nw13_b2,
           elements: [
             {
-              id: 'r11-yel-warn',
+              id: 'nw13-i04',
               col: 1,
               kind: 'NO',
-              address: 'HELP/STOP',
-              symbol: 'I0.3|6|4|7',
-              subLabel: 'تحذير ستيشن',
-              active: yelWarn,
+              address: '%I0.4',
+              symbol: 'STOP_LEFT',
+              active: d.ins[4],
               powerIn: rail,
-              powerOut: r11_yel_p1,
-              wireRef: 'توازي مداخل التحذير HELP (I0.3/I0.6) و STOP (I0.4/I0.7)',
-              description: 'حالة واحدة واضحة للمبة الصفراء: طلب مساعدة HELP أو إيقاف STOP من أي ستيشن.',
-              liveValueText: yelWarn ? 'TRUE' : 'FALSE',
+              powerOut: nw13_b2,
+              wireRef: 'خط STOP الشمال → I0.4',
+              description: 'سلكتور وقف من الجنب الشمال.',
+              liveValueText: d.ins[4] ? 'TRUE' : 'FALSE',
             },
+          ],
+        },
+        {
+          rowIndex: 3,
+          mergeAtCol: 2,
+          tailEnergized: nw13_b3,
+          elements: [
             {
-              id: 'r11-yel-noemg',
-              col: 2,
-              kind: 'NC',
-              address: 'M10.0',
-              symbol: 'NO_RED_FLT',
-              subLabel: 'بدون عطل أحمر',
-              active: !emgPlc,
-              powerIn: r11_yel_p1,
-              powerOut: r11_yel_p2,
-              wireRef: 'يعطي الأولوية للمبة الحمراء Q0.2 عند أي طوارئ أو فصل K1 أو سخونية موتور',
-              description: 'يمنع تداخل الصفراء مع الحمراء أثناء الطوارئ أو سخونية الموتور.',
-              liveValueText: !emgPlc ? 'CLOSED' : 'OPEN',
-            },
-            {
-              id: 'r11-yel-blk',
-              col: 3,
+              id: 'nw13-i07',
+              col: 1,
               kind: 'NO',
-              address: 'M10.5',
-              symbol: 'BLINK_1HZ',
-              subLabel: 'فلاش 1Hz (M0.5)',
-              active: pulse,
-              powerIn: r11_yel_p2,
-              powerOut: r11_yel_en,
-              wireRef: 'نبضة 500ms من Network 010',
-              description: 'يجعل اللمبة الصفراء تومض 1Hz عند HELP أو STOP.',
-              liveValueText: pulse ? 'HIGH' : 'LOW',
-            },
-            {
-              id: 'r11-q04',
-              col: 6,
-              kind: 'COIL',
-              address: 'Q0.4',
-              symbol: 'LAMP_YEL',
-              subLabel: '5H4.2 طرف 22 (مباشر)',
-              active: d.qs[4],
-              powerIn: r11_yel_en,
-              powerOut: d.qs[4],
-              wireRef: 'شيت 5: مخرج PLC Q0.4 مباشر بدون ريليه → X1.Q0.4 → جلاند #9 → لمبة البرج الصفراء 5H4.2 (طرف 22)',
-              description: 'تومض أصفر 1Hz عند طلب مساعدة HELP أو STOP من أي ستيشن (بشرط عدم وجود عطل أحمر).',
-              liveValueText: d.qs[4] ? 'ON' : 'OFF',
+              address: '%I0.7',
+              symbol: 'STOP_RIGHT',
+              active: d.ins[7],
+              powerIn: rail,
+              powerOut: nw13_b3,
+              wireRef: 'خط STOP اليمين → I0.7',
+              description: 'سلكتور وقف من الجنب اليمين.',
+              liveValueText: d.ins[7] ? 'TRUE' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 14 ====================
     {
-      num: '012',
-      section: 'SIDES',
-      titleAr: 'ريليهات تنبيه الجانبين (يمين Q0.5 · شمال Q0.6)',
-      comment: 'Right (I0.6|I0.7|I1.0)+M10.5 → Q0.5 (R3 wire 23) · Left (I0.3|I0.4|I0.5)+M10.5 → Q0.6 (R4 wire 24)',
+      num: '14',
+      section: 'لمبات الجنبين',
+      titleAr: 'ريليه لمبات الجنب اليمين R3 (Q0.5)',
+      explanationAr:
+        'لو أي ستيشن في الجنب اليمين (9 إلى 16) طلبت مساعدة (%I0.6) أو وقف (%I0.7) أو طوارئ (%I1.0)، المخرج %Q0.5 بيومض بنبضة 1Hz ويلقط ريليه R3 لتقطيع خط الزيرو فولت (024V) للمبة الجنب اليمين ولمبة الستيشن المطلوبة.',
+      wiringNoteAr: 'المخرج %Q0.5 (مجموعة 2L) ← ملف ريليه R3 ← تقطيع خط 024V (طرف 23) للجنب اليمين.',
       railLive: rail,
-      outputEnergized: d.qs[5] || d.qs[6],
+      outputEnergized: nw14_out,
       branches: [
-        // Right Side (rows 0..2 -> Q0.5)
         {
           rowIndex: 0,
-          tailEnergized: r12_r_out,
+          tailEnergized: nw14_p2,
           elements: [
             {
-              id: 'r12-i06',
+              id: 'nw14-i06',
               col: 1,
               kind: 'NO',
-              address: 'I0.6',
+              address: '%I0.6',
               symbol: 'HELP_RIGHT',
-              subLabel: 'شيت 9 · طرف 3 (9–16)',
               active: d.ins[6],
               powerIn: rail,
-              powerOut: r12_r_b0,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 3 → X1.I0.6 (مساعدة الجانب الأيمن)',
-              description: 'يفعّل فلاش ريلاي R3 للجانب الأيمن عند طلب مساعدة من ستيشن 9–16.',
+              powerOut: nw14_b0,
+              wireRef: 'خط HELP اليمين → I0.6',
+              description: 'طلب مساعدة في الجنب اليمين.',
               liveValueText: d.ins[6] ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r12-blk-r',
+              id: 'nw14-m105',
               col: 2,
               kind: 'NO',
-              address: 'M10.5',
+              address: '%M10.5',
               symbol: 'BLINK_1HZ',
-              subLabel: 'فلاش 1Hz (M0.5)',
               active: pulse,
-              powerIn: r12_r_any,
-              powerOut: r12_r_out,
-              wireRef: 'نبضة الفلاش 1Hz من Network 010',
-              description: 'تفعيل فلاش تنبيه الجانب الأيمن.',
+              powerIn: nw14_or,
+              powerOut: nw14_p2,
+              wireRef: 'نبضة الفلاش 1Hz من Network 10',
+              description: 'تشغيل وفصل ريليه R3 كل نصف ثانية لوميض اللمبات.',
               liveValueText: pulse ? 'HIGH' : 'LOW',
             },
             {
-              id: 'r12-q05',
+              id: 'nw14-q05',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.5',
+              address: '%Q0.5',
               symbol: 'R3_RIGHT',
-              subLabel: 'R3 → سلك 23 (024V)',
-              active: d.qs[5],
-              powerIn: r12_r_out,
-              powerOut: d.qs[5],
-              wireRef: 'شيت 2 و 5 و 9: Q0.5 (مشترك هاردوير 2L) → ملف R3 → يقطع/يوصل 024V على سلك 23 للمبة البرج اليمين 2H6 ولمبات 9H6',
-              description: 'يشغّل فلاش لمبة البرج اليمين ولمبة الستيشن المطلوب بالجانب الأيمن.',
-              liveValueText: d.qs[5] ? 'ON' : 'OFF',
+              active: nw14_out,
+              powerIn: nw14_p2,
+              powerOut: nw14_out,
+              wireRef: 'PLC Q0.5 → ملف ريليه R3 → خط 024V للجنب اليمين (طرف 23)',
+              description: 'مخرج ريليه وميض لمبات الجنب اليمين.',
+              liveValueText: nw14_out ? 'ON (فلاش)' : 'OFF',
             },
           ],
         },
         {
           rowIndex: 1,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          mergeToRowIndex: 0,
-          tailEnergized: r12_r_b1,
+          tailEnergized: nw14_b1,
           elements: [
             {
-              id: 'r12-i07',
+              id: 'nw14-i07',
               col: 1,
               kind: 'NO',
-              address: 'I0.7',
+              address: '%I0.7',
               symbol: 'STOP_RIGHT',
-              subLabel: 'شيت 9 · طرف 4 (9–16)',
               active: d.ins[7],
               powerIn: rail,
-              powerOut: r12_r_b1,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 4 → X1.I0.7 (إيقاف الجانب الأيمن)',
-              description: 'يفعّل فلاش ريلاي R3 للجانب الأيمن عند تفعيل STOP من ستيشن 9–16.',
+              powerOut: nw14_b1,
+              wireRef: 'خط STOP اليمين → I0.7',
+              description: 'إيقاف في الجنب اليمين.',
               liveValueText: d.ins[7] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
           rowIndex: 2,
-          splitFromCol: 0,
           mergeAtCol: 2,
-          mergeToRowIndex: 0,
-          tailEnergized: r12_r_b2,
+          tailEnergized: nw14_b2,
           elements: [
             {
-              id: 'r12-i10',
+              id: 'nw14-i10',
               col: 1,
               kind: 'NO',
-              address: 'I1.0',
+              address: '%I1.0',
               symbol: 'ES_RIGHT',
-              subLabel: 'شيت 9 · طرف 5 (9–16)',
               active: d.ins[8],
               powerIn: rail,
-              powerOut: r12_r_b2,
-              wireRef: 'شيت 4 و 9: كابل اليمين طرف 5 → X1.I1.0 (طوارئ الجانب الأيمن)',
-              description: 'يفعّل فلاش ريلاي R3 للجانب الأيمن عند الضغط على طوارئ ستيشن 9–16.',
+              powerOut: nw14_b2,
+              wireRef: 'خط طوارئ اليمين → I1.0',
+              description: 'طوارئ في الجنب اليمين.',
               liveValueText: d.ins[8] ? 'TRUE' : 'FALSE',
             },
           ],
         },
-        // Left Side (rows 3..5 -> Q0.6)
+      ],
+    },
+
+    // ==================== NETWORK 15 ====================
+    {
+      num: '15',
+      section: 'لمبات الجنبين',
+      titleAr: 'ريليه لمبات الجنب الشمال R4 (Q0.6)',
+      explanationAr:
+        'لو أي ستيشن في الجنب الشمال (1 إلى 8) طلبت مساعدة (%I0.3) أو وقف (%I0.4) أو طوارئ (%I0.5)، المخرج %Q0.6 بيومض بنبضة 1Hz ويلقط ريليه R4 لتقطيع خط الزيرو فولت (024V) للمبة الجنب الشمال ولمبة الستيشن المطلوبة.',
+      wiringNoteAr: 'المخرج %Q0.6 (مجموعة 2L) ← ملف ريليه R4 ← تقطيع خط 024V (طرف 24) للجنب الشمال.',
+      railLive: rail,
+      outputEnergized: nw15_out,
+      branches: [
         {
-          rowIndex: 3,
-          splitFromCol: 0,
-          tailEnergized: r12_l_out,
+          rowIndex: 0,
+          tailEnergized: nw15_p2,
           elements: [
             {
-              id: 'r12-i03',
+              id: 'nw15-i03',
               col: 1,
               kind: 'NO',
-              address: 'I0.3',
+              address: '%I0.3',
               symbol: 'HELP_LEFT',
-              subLabel: 'شيت 8 · طرف 3 (1–8)',
               active: d.ins[3],
               powerIn: rail,
-              powerOut: r12_l_b0,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 3 → X1.I0.3 (مساعدة الجانب الأيسر)',
-              description: 'يفعّل فلاش ريلاي R4 للجانب الأيسر عند طلب مساعدة من ستيشن 1–8.',
+              powerOut: nw15_b0,
+              wireRef: 'خط HELP الشمال → I0.3',
+              description: 'طلب مساعدة في الجنب الشمال.',
               liveValueText: d.ins[3] ? 'TRUE' : 'FALSE',
             },
             {
-              id: 'r12-blk-l',
+              id: 'nw15-m105',
               col: 2,
               kind: 'NO',
-              address: 'M10.5',
+              address: '%M10.5',
               symbol: 'BLINK_1HZ',
-              subLabel: 'فلاش 1Hz (M0.5)',
               active: pulse,
-              powerIn: r12_l_any,
-              powerOut: r12_l_out,
-              wireRef: 'نبضة الفلاش 1Hz من Network 010',
-              description: 'تفعيل فلاش تنبيه الجانب الأيسر.',
+              powerIn: nw15_or,
+              powerOut: nw15_p2,
+              wireRef: 'نبضة الفلاش 1Hz من Network 10',
+              description: 'تشغيل وفصل ريليه R4 كل نصف ثانية لوميض اللمبات.',
               liveValueText: pulse ? 'HIGH' : 'LOW',
             },
             {
-              id: 'r12-q06',
+              id: 'nw15-q06',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.6',
+              address: '%Q0.6',
               symbol: 'R4_LEFT',
-              subLabel: 'R4 → سلك 24 (024V)',
-              active: d.qs[6],
-              powerIn: r12_l_out,
-              powerOut: d.qs[6],
-              wireRef: 'شيت 2 و 5 و 8: Q0.6 (مشترك هاردوير 2L) → ملف R4 → يقطع/يوصل 024V على سلك 24 للمبة البرج الشمال 2H7 ولمبات 8H6',
-              description: 'يشغّل فلاش لمبة البرج الشمال ولمبة الستيشن المطلوب بالجانب الأيسر.',
-              liveValueText: d.qs[6] ? 'ON' : 'OFF',
+              active: nw15_out,
+              powerIn: nw15_p2,
+              powerOut: nw15_out,
+              wireRef: 'PLC Q0.6 → ملف ريليه R4 → خط 024V للجنب الشمال (طرف 24)',
+              description: 'مخرج ريليه وميض لمبات الجنب الشمال.',
+              liveValueText: nw15_out ? 'ON (فلاش)' : 'OFF',
             },
           ],
         },
         {
-          rowIndex: 4,
-          splitFromCol: 0,
+          rowIndex: 1,
           mergeAtCol: 2,
-          mergeToRowIndex: 3,
-          tailEnergized: r12_l_b1,
+          tailEnergized: nw15_b1,
           elements: [
             {
-              id: 'r12-i04',
+              id: 'nw15-i04',
               col: 1,
               kind: 'NO',
-              address: 'I0.4',
+              address: '%I0.4',
               symbol: 'STOP_LEFT',
-              subLabel: 'شيت 8 · طرف 4 (1–8)',
               active: d.ins[4],
               powerIn: rail,
-              powerOut: r12_l_b1,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 4 → X1.I0.4 (إيقاف الجانب الأيسر)',
-              description: 'يفعّل فلاش ريلاي R4 للجانب الأيسر عند تفعيل STOP من ستيشن 1–8.',
+              powerOut: nw15_b1,
+              wireRef: 'خط STOP الشمال → I0.4',
+              description: 'إيقاف في الجنب الشمال.',
               liveValueText: d.ins[4] ? 'TRUE' : 'FALSE',
             },
           ],
         },
         {
-          rowIndex: 5,
-          splitFromCol: 0,
+          rowIndex: 2,
           mergeAtCol: 2,
-          mergeToRowIndex: 3,
-          tailEnergized: r12_l_b2,
+          tailEnergized: nw15_b2,
           elements: [
             {
-              id: 'r12-i05',
+              id: 'nw15-i05',
               col: 1,
               kind: 'NO',
-              address: 'I0.5',
+              address: '%I0.5',
               symbol: 'ES_LEFT',
-              subLabel: 'شيت 8 · طرف 5 (1–8)',
               active: d.ins[5],
               powerIn: rail,
-              powerOut: r12_l_b2,
-              wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 → X1.I0.5 (طوارئ الجانب الأيسر)',
-              description: 'يفعّل فلاش ريلاي R4 للجانب الأيسر عند الضغط على طوارئ ستيشن 1–8.',
+              powerOut: nw15_b2,
+              wireRef: 'خط طوارئ الشمال → I0.5',
+              description: 'طوارئ في الجنب الشمال.',
               liveValueText: d.ins[5] ? 'TRUE' : 'FALSE',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 16 ====================
     {
-      num: '013',
-      section: 'ALARM',
-      titleAr: 'سارينة / جرس التنبيه عند بدء أو توقف الخط (3 ثواني)',
-      comment: 'TP T2 generates a 3.0s audible pulse on Q0.7 whenever conveyor RUN state toggles',
+      num: '16',
+      section: 'التنبيه الصوتي',
+      titleAr: 'جرس التنبيه 3 ثواني عند بدء الحركة أو التوقف (TP)',
+      explanationAr:
+        'الفرع الأول يلقط لحظة بداية تشغيل الكاروسيل (حافة صاعدة |P| على %Q0.1) والفرع الثاني يلقط لحظة التوقف (حافة هابطة |N| على %Q0.1). أي نبضة منهم تشغّل تايمر النبضة TP لمدة 3 ثواني بالظبط على الجرس %Q0.7 لتنبيه العمال.',
+      wiringNoteAr: 'المخرج %Q0.7 (مجموعة 2L) ← مباشر لجرس البرج 5H7 (طرف 21، بدون ريليه وسيط).',
       railLive: rail,
-      outputEnergized: d.qs[7],
+      outputEnergized: nw16_bellOn,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: d.qs[7],
+          tailEnergized: nw16_bellOn,
           elements: [
             {
-              id: 'r13-edge',
+              id: 'nw16-p',
               col: 1,
-              kind: 'PN',
-              address: 'Q0.1',
-              symbol: 'RUN_EDGE',
-              subLabel: 'تغيّر التشغيل ↑↓',
-              active: s.bell > 0,
+              kind: 'P',
+              address: '%Q0.1',
+              symbol: 'R2_RUN |P|',
+              subLabel: 'M11.0',
+              active: nw16_edgeP,
               powerIn: rail,
-              powerOut: r13_in,
-              wireRef: 'كاشف جبهة صاعدة/هابطة (P_TRIG || N_TRIG) على حالة تشغيل Q0.1',
-              description: 'يعطي نبضة تشغيل للتايمر TP في كل مرة يبدأ فيها الخط أو يتوقف لتنبيه العمال.',
-              liveValueText: s.bell > 0 ? 'TRIGGERED' : 'IDLE',
+              powerOut: nw16_edgeP,
+              wireRef: 'حافة صاعدة (0 → 1) على Q0.1 لحظة التشغيل',
+              description: 'تولّد نبضة واحدة عند تحوّل Q0.1 من OFF إلى ON.',
+              liveValueText: nw16_edgeP ? 'PULSE ↑' : 'WAIT',
             },
             {
-              id: 'r13-tp',
+              id: 'nw16-tp',
               col: 2,
               colSpan: 2,
               kind: 'BLOCK',
-              blockType: 'TP · T2 (PULSE_TIMER)',
-              address: 'T2 / DB_TP_BELL',
-              symbol: 'TP_BELL_3S',
-              active: d.qs[7],
-              powerIn: r13_in,
-              powerOut: d.qs[7],
-              wireRef: 'تايمر نبضة 3.0 ثانية داخل OB1',
-              description: 'يبقي جرس التنبيه Q0.7 مفعّلاً لمدة 3 ثواني بالضبط ثم يفصله تلقائياً.',
-              liveValueText: s.bell > 0 ? `ET=${bellEtSec.toFixed(1)}s / PT=3.0s` : 'IDLE (PT=3.0s)',
+              address: 'T2_BELL',
+              symbol: 'TP',
+              blockType: 'TP · IEC_TIMER',
+              active: nw16_bellOn,
+              powerIn: nw16_trig,
+              powerOut: nw16_bellOn,
+              wireRef: 'Instance DB: T2_BELL (Time)',
+              description: 'تايمر نبضة ثابتة 3 ثواني يضمن رنين الجرس بالمدة المضبوطة.',
               blockRows: [
                 { label: 'PT', value: 'T#3.0s' },
-                { label: 'ET', value: `${bellEtSec.toFixed(1)}s`, highlight: s.bell > 0 },
-                { label: 'Q', value: d.qs[7] ? 'TRUE' : 'FALSE', highlight: d.qs[7] },
+                { label: 'ET', value: `${bellEtSec.toFixed(1)}s`, highlight: nw16_bellOn },
+                { label: 'Q', value: nw16_bellOn ? 'TRUE' : 'FALSE', highlight: nw16_bellOn },
               ],
+              liveValueText: nw16_bellOn ? `RINGING (${bellEtSec.toFixed(1)}s)` : '0.0s / 3.0s',
             },
             {
-              id: 'r13-q07',
+              id: 'nw16-q07',
               col: 6,
               kind: 'COIL',
-              address: 'Q0.7',
+              address: '%Q0.7',
               symbol: 'BELL_5H7',
-              subLabel: '5H7 طرف 21 (مباشر)',
-              active: d.qs[7],
-              powerIn: d.qs[7],
-              powerOut: d.qs[7],
-              wireRef: 'شيت 5: مخرج PLC Q0.7 (مشترك هاردوير 2L) → X1.Q0.7 → جلاند #9 → جرس البرج 5H7 (طرف 21)',
-              description: 'يصدر صوت تنبيه 3 ثواني عند بداية حركة الكاروسيل أو توقفه.',
-              liveValueText: d.qs[7] ? 'ON (رنين)' : 'OFF',
+              active: nw16_bellOn,
+              powerIn: nw16_bellOn,
+              powerOut: nw16_bellOn,
+              wireRef: 'PLC Q0.7 → X1.Q0.7 → جرس البرج 5H7 (طرف 21)',
+              description: 'مخرج جرس التنبيه الصوتي 24V.',
+              liveValueText: nw16_bellOn ? 'ON (رنين)' : 'OFF',
+            },
+          ],
+        },
+        {
+          rowIndex: 1,
+          mergeAtCol: 2,
+          tailEnergized: nw16_edgeN,
+          elements: [
+            {
+              id: 'nw16-n',
+              col: 1,
+              kind: 'N',
+              address: '%Q0.1',
+              symbol: 'R2_RUN |N|',
+              subLabel: 'M11.1',
+              active: nw16_edgeN,
+              powerIn: rail,
+              powerOut: nw16_edgeN,
+              wireRef: 'حافة هابطة (1 → 0) على Q0.1 لحظة الإيقاف',
+              description: 'تولّد نبضة واحدة عند تحوّل Q0.1 من ON إلى OFF.',
+              liveValueText: nw16_edgeN ? 'PULSE ↓' : 'WAIT',
             },
           ],
         },
       ],
     },
+
+    // ==================== NETWORK 17 ====================
     {
-      num: '014',
-      section: 'FB1 · SM 1221',
-      titleAr: 'بلوك فحص كارت التوسعة للستيشنات الـ 16 (I2.0–I3.7)',
-      comment: 'User FB1 (DB2) scans SM 1221 IB2/IB3 to log active station ID & downtime seconds',
+      num: '17',
+      section: 'وحدة التوسعة SM 1221',
+      titleAr: 'نقل بايتات مداخل الستيشنات (%IB2 و %IB3) عبر MOVE',
+      explanationAr:
+        'نقل بايت مداخل وحدة التوسعة %IB2 (ستيشنات الشمال 1–8) إلى DB2.DBB0، وبايت %IB3 (ستيشنات اليمين 9–16) إلى DB2.DBB1 عبر تعليمة MOVE ليقرأها برنامج شاشة العرض عبر الشبكة.',
+      wiringNoteAr: 'وحدة التوسعة SM 1221 (%IB2 = I2.0–I2.7 و %IB3 = I3.0–I3.7) ← DB2 عبر MOVE ← كمبيوتر العرض عبر سويتش SW-1.',
       railLive: rail,
-      outputEnergized: r14_en,
+      outputEnergized: nw17_en,
       branches: [
         {
           rowIndex: 0,
-          tailEnergized: r14_en,
+          tailEnergized: nw17_en,
           elements: [
             {
-              id: 'r14-sm',
+              id: 'nw17-m12',
               col: 1,
+              kind: 'NO',
+              address: '%M1.2',
+              symbol: 'AlwaysTRUE',
+              active: rail,
+              powerIn: rail,
+              powerOut: nw17_en,
+              wireRef: 'System Memory MB1',
+              description: 'تحديث مستمر لبايتات مداخل وحدة التوسعة SM 1221 في كل دورة.',
+              liveValueText: rail ? 'TRUE' : 'FALSE',
+            },
+            {
+              id: 'nw17-mov-l',
+              col: 2,
               colSpan: 3,
               kind: 'BLOCK',
-              blockType: 'FB1 · STATION_SCANNER (DB2)',
-              address: 'FB1 / IB2 (I2.0..7) · IB3 (I3.0..7)',
-              symbol: 'FB1_STATION_SCANNER',
-              active: r14_en,
-              powerIn: rail,
-              powerOut: r14_en,
-              wireRef: 'بلوك مستخدم FB1 يقرأ كارت التوسعة الرقمي SM 1221 (شيت 6 و 7 — سلك مستقل لكل ستيشن)',
-              description: 'يحدد رقم الستيشن بالضبط (1–8 على IB2، و 9–16 على IB3) ويعدّ زمن التوقف بالثواني داخل DB2.',
-              liveValueText:
-                activeStationCount > 0
-                  ? `نشط: ${[...leftActiveStations, ...rightActiveStations].map((n) => `ST${n}`).join(', ')}`
-                  : 'كل الستيشنات RUN (0 أعطال)',
+              address: 'MOVE',
+              symbol: '%IB2 → DB2.DBB0',
+              blockType: 'MOVE (Byte)',
+              active: nw17_en,
+              powerIn: nw17_en,
+              powerOut: nw17_en,
+              wireRef: 'SM 1221 DIa (%IB2: I2.0–I2.7) → DB2.DBB0 (ST_LEFT)',
+              description: 'نقل حالة الـ 8 ستيشنات الشمال كبايت واحد إلى ذاكرة الشبكة.',
               blockRows: [
                 {
-                  label: 'IB2 (1–8)',
-                  value: leftActiveStations.length ? leftActiveStations.map((n) => `ST${n}`).join(',') : '0x00 (OK)',
+                  label: 'IN',
+                  value: `%IB2 = ${ib2Hex}${leftActiveStations.length ? ` (ST${leftActiveStations.join(',')})` : ''}`,
                   highlight: leftActiveStations.length > 0,
                 },
                 {
-                  label: 'IB3 (9–16)',
-                  value: rightActiveStations.length ? rightActiveStations.map((n) => `ST${n}`).join(',') : '0x00 (OK)',
+                  label: 'OUT1',
+                  value: `DB2.DBB0 (${ib2Byte})`,
+                  highlight: leftActiveStations.length > 0,
+                },
+              ],
+              liveValueText: `IB2=${ib2Hex} (${ib2Byte})`,
+            },
+          ],
+        },
+        {
+          rowIndex: 1,
+          splitFromCol: 2,
+          tailEnergized: nw17_en,
+          elements: [
+            {
+              id: 'nw17-mov-r',
+              col: 2,
+              colSpan: 3,
+              kind: 'BLOCK',
+              address: 'MOVE',
+              symbol: '%IB3 → DB2.DBB1',
+              blockType: 'MOVE (Byte)',
+              active: nw17_en,
+              powerIn: nw17_en,
+              powerOut: nw17_en,
+              wireRef: 'SM 1221 DIb (%IB3: I3.0–I3.7) → DB2.DBB1 (ST_RIGHT)',
+              description: 'نقل حالة الـ 8 ستيشنات اليمين كبايت واحد إلى ذاكرة الشبكة.',
+              blockRows: [
+                {
+                  label: 'IN',
+                  value: `%IB3 = ${ib3Hex}${rightActiveStations.length ? ` (ST${rightActiveStations.join(',')})` : ''}`,
+                  highlight: rightActiveStations.length > 0,
+                },
+                {
+                  label: 'OUT1',
+                  value: `DB2.DBB1 (${ib3Byte})`,
                   highlight: rightActiveStations.length > 0,
                 },
               ],
-            },
-            {
-              id: 'r14-db2',
-              col: 6,
-              kind: 'COIL',
-              address: 'DB2.ST_LOG',
-              symbol: 'PC_ANDON_DB2',
-              subLabel: activeStationCount > 0 ? `${activeStationCount} ستيشن` : 'الكل سليم',
-              active: r14_en,
-              powerIn: r14_en,
-              powerOut: r14_en,
-              wireRef: 'Instance DB2 تُعرض على شاشة الكمبيوتر عبر Ethernet Switch SW-1',
-              description: 'تسجيل زمن توقف كل ستيشن بالثواني وإرساله لشاشة الكمبيوتر.',
-              liveValueText: activeStationCount > 0 ? `ACTIVE (${activeStationCount})` : 'IDLE',
+              liveValueText: `IB3=${ib3Hex} (${ib3Byte})`,
             },
           ],
         },
@@ -1451,71 +1579,73 @@ export function buildPlcTagTable(s: SimState, d: DerivedState): PlcTagEntry[] {
   const runInhibit = d.ins[1] || d.ins[4] || d.ins[7] || d.hs;
   const diff = s.count - s.tgt;
 
-  const leftBits = Array.from({ length: 8 }, (_, i) => (stPlcSig(s, i).any ? `ST${i + 1}` : null)).filter(Boolean);
-  const rightBits = Array.from({ length: 8 }, (_, i) => (stPlcSig(s, i + 8).any ? `ST${i + 9}` : null)).filter(Boolean);
+  const leftBits = Array.from({ length: 8 }, (_, i) => (d.smIns[i] ? `ST${i + 1}` : null)).filter(Boolean);
+  const rightBits = Array.from({ length: 8 }, (_, i) => (d.smIns[i + 8] ? `ST${i + 9}` : null)).filter(Boolean);
 
   return [
     // Digital Inputs (I)
-    { id: 'i00', address: 'I0.0', symbol: '2K1_MOTOR_RUN', dataType: 'Bool', category: 'I', nameAr: 'حالة تشغيل الموتور / كونتاكتور الطوارئ 2K1', wireRef: 'شيت 2 و 4: قطب K1.T2 (+24V) → PLC I0.0', liveText: d.ins[0] ? 'TRUE' : 'FALSE', isTrue: d.ins[0], rungRefs: ['002', '006'] },
-    { id: 'i01', address: 'I0.1', symbol: 'MOT_HOT', dataType: 'Bool', category: 'I', nameAr: 'حرارة الموتور عالية (سويتش حراري NO)', wireRef: 'شيت 4: سويتش حرارة الموتور عبر جلاند #6 → X1.I0.1 → I0.1', liveText: d.ins[1] ? 'TRUE (سخونة)' : 'FALSE', isTrue: d.ins[1], rungRefs: ['002', '005'] },
-    { id: 'i02', address: 'I0.2', symbol: 'CNT_LIMIT_SW', dataType: 'Bool', category: 'I', nameAr: 'ليميت سويتش العدّاد (ذراع وعجلة)', wireRef: 'شيت 4: ليميت سويتش العدّاد عبر جلاند #7 → X1.I0.2 → I0.2', liveText: d.ins[2] ? 'TRUE (نبضة)' : 'FALSE', isTrue: d.ins[2], rungRefs: ['008'] },
-    { id: 'i03', address: 'I0.3', symbol: 'HELP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 3 → جلاند #10 → X1.I0.3', liveText: d.ins[3] ? 'TRUE' : 'FALSE', isTrue: d.ins[3], rungRefs: ['003', '011', '012'] },
-    { id: 'i04', address: 'I0.4', symbol: 'STOP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 4 → جلاند #10 → X1.I0.4', liveText: d.ins[4] ? 'TRUE' : 'FALSE', isTrue: d.ins[4], rungRefs: ['005', '011', '012'] },
-    { id: 'i05', address: 'I0.5', symbol: 'ES_LEFT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ ES.Stop — ستيشنات الشمال (1–8)', wireRef: 'شيت 4 و 8: كابل الشمال طرف 5 → جلاند #10 → X1.I0.5', liveText: d.ins[5] ? 'TRUE' : 'FALSE', isTrue: d.ins[5], rungRefs: ['002', '012'] },
-    { id: 'i06', address: 'I0.6', symbol: 'HELP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 3 → جلاند #11 → X1.I0.6', liveText: d.ins[6] ? 'TRUE' : 'FALSE', isTrue: d.ins[6], rungRefs: ['003', '011', '012'] },
-    { id: 'i07', address: 'I0.7', symbol: 'STOP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 4 → جلاند #11 → X1.I0.7', liveText: d.ins[7] ? 'TRUE' : 'FALSE', isTrue: d.ins[7], rungRefs: ['005', '011', '012'] },
-    { id: 'i10', address: 'I1.0', symbol: 'ES_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ ES.Stop — ستيشنات اليمين (9–16)', wireRef: 'شيت 4 و 9: كابل اليمين طرف 5 → جلاند #11 → X1.I1.0', liveText: d.ins[8] ? 'TRUE' : 'FALSE', isTrue: d.ins[8], rungRefs: ['002', '012'] },
-    { id: 'ib2', address: 'I2.0–I2.7', symbol: 'SM1221_ST1_8', dataType: 'Byte', category: 'I', nameAr: 'وحدة التوسعة SM 1221 — ستيشنات الشمال 1 إلى 8', wireRef: 'شيت 6 و 8: كابل الشمال أطراف 8–15 → SM 1221 DIa', liveText: leftBits.length ? leftBits.join(', ') : '0x00 (الكل RUN)', isTrue: leftBits.length > 0, rungRefs: ['014'] },
-    { id: 'ib3', address: 'I3.0–I3.7', symbol: 'SM1221_ST9_16', dataType: 'Byte', category: 'I', nameAr: 'وحدة التوسعة SM 1221 — ستيشنات اليمين 9 إلى 16', wireRef: 'شيت 7 و 9: كابل اليمين أطراف 8–15 → SM 1221 DIb', liveText: rightBits.length ? rightBits.join(', ') : '0x00 (الكل RUN)', isTrue: rightBits.length > 0, rungRefs: ['014'] },
+    { id: 'i00', address: 'I0.0', symbol: '2K1_RUN', dataType: 'Bool', category: 'I', nameAr: 'حالة كونتاكتور الأمان 2K1', wireRef: 'قطب K1.T2 (+24V) → PLC I0.0', liveText: d.ins[0] ? 'TRUE' : 'FALSE', isTrue: d.ins[0], rungRefs: ['02', '06'] },
+    { id: 'i01', address: 'I0.1', symbol: 'MOT_HOT', dataType: 'Bool', category: 'I', nameAr: 'حرارة الموتور عالية (ثرموستات NO)', wireRef: 'سويتش حرارة الموتور → X1.I0.1 → I0.1', liveText: d.ins[1] ? 'TRUE (سخونة)' : 'FALSE', isTrue: d.ins[1], rungRefs: ['02', '05'] },
+    { id: 'i02', address: 'I0.2', symbol: 'CNT_LIMIT', dataType: 'Bool', category: 'I', nameAr: 'ليميت سويتش العدّاد', wireRef: 'ليميت سويتش العدّاد → X1.I0.2 → I0.2', liveText: d.ins[2] ? 'TRUE (نبضة)' : 'FALSE', isTrue: d.ins[2], rungRefs: ['08'] },
+    { id: 'i03', address: 'I0.3', symbol: 'HELP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — الشمال (1–8)', wireRef: 'كابل الشمال طرف 3 → X1.I0.3', liveText: d.ins[3] ? 'TRUE' : 'FALSE', isTrue: d.ins[3], rungRefs: ['03', '13', '15'] },
+    { id: 'i04', address: 'I0.4', symbol: 'STOP_LEFT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — الشمال (1–8)', wireRef: 'كابل الشمال طرف 4 → X1.I0.4', liveText: d.ins[4] ? 'TRUE' : 'FALSE', isTrue: d.ins[4], rungRefs: ['05', '13', '15'] },
+    { id: 'i05', address: 'I0.5', symbol: 'ES_LEFT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ E-STOP — الشمال (1–8)', wireRef: 'كابل الشمال طرف 5 → X1.I0.5', liveText: d.ins[5] ? 'TRUE' : 'FALSE', isTrue: d.ins[5], rungRefs: ['02', '15'] },
+    { id: 'i06', address: 'I0.6', symbol: 'HELP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور مساعدة HELP — اليمين (9–16)', wireRef: 'كابل اليمين طرف 3 → X1.I0.6', liveText: d.ins[6] ? 'TRUE' : 'FALSE', isTrue: d.ins[6], rungRefs: ['03', '13', '14'] },
+    { id: 'i07', address: 'I0.7', symbol: 'STOP_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'سلكتور وقف STOP — اليمين (9–16)', wireRef: 'كابل اليمين طرف 4 → X1.I0.7', liveText: d.ins[7] ? 'TRUE' : 'FALSE', isTrue: d.ins[7], rungRefs: ['05', '13', '14'] },
+    { id: 'i10', address: 'I1.0', symbol: 'ES_RIGHT', dataType: 'Bool', category: 'I', nameAr: 'طوارئ E-STOP — اليمين (9–16)', wireRef: 'كابل اليمين طرف 5 → X1.I1.0', liveText: d.ins[8] ? 'TRUE' : 'FALSE', isTrue: d.ins[8], rungRefs: ['02', '14'] },
+    { id: 'ib2', address: 'IB2', symbol: 'SM1221_ST1_8', dataType: 'Byte', category: 'I', nameAr: 'توسعة SM 1221 — ستيشنات الشمال 1–8', wireRef: 'SM 1221 DIa (I2.0–I2.7)', liveText: leftBits.length ? leftBits.join(', ') : '0x00', isTrue: leftBits.length > 0, rungRefs: ['17'] },
+    { id: 'ib3', address: 'IB3', symbol: 'SM1221_ST9_16', dataType: 'Byte', category: 'I', nameAr: 'توسعة SM 1221 — ستيشنات اليمين 9–16', wireRef: 'SM 1221 DIb (I3.0–I3.7)', liveText: rightBits.length ? rightBits.join(', ') : '0x00', isTrue: rightBits.length > 0, rungRefs: ['17'] },
 
     // Digital Outputs (Q)
-    { id: 'q00', address: 'Q0.0', symbol: 'R1_PC_RUN', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R1 تشغيل الكمبيوتر (PC RUN)', wireRef: 'شيت 5: Q0.0 (1L) → ملف R1 → بريزة SK-1', liveText: d.qs[0] ? 'ON (24V)' : 'OFF (0V)', isTrue: d.qs[0], rungRefs: ['001'] },
-    { id: 'q01', address: 'Q0.1', symbol: 'R2_DRIVE_RUN', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R2 أمر تشغيل الإنفرتر (Drive RUN)', wireRef: 'شيت 1 و 5: Q0.1 (1L) → ملف R2 → تلامس (8↔13) بإنفرتر V20', liveText: d.qs[1] ? 'ON (24V)' : 'OFF (0V)', isTrue: d.qs[1], rungRefs: ['006', '007', '011', '013'] },
-    { id: 'q02', address: 'Q0.2', symbol: 'LAMP_RED', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الحمراء 5H3 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.2 (1L) → X1.Q0.2 → جلاند #9 (طرف 19)', liveText: d.qs[2] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[2], rungRefs: ['011'] },
-    { id: 'q03', address: 'Q0.3', symbol: 'LAMP_GRN', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الخضراء 5H4.1 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.3 (1L) → X1.Q0.3 → جلاند #9 (طرف 20)', liveText: d.qs[3] ? 'ON (ثابت)' : 'OFF', isTrue: d.qs[3], rungRefs: ['011'] },
-    { id: 'q04', address: 'Q0.4', symbol: 'LAMP_YEL', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الصفراء 5H4.2 (مباشر بدون ريليه)', wireRef: 'شيت 5: Q0.4 (1L) → X1.Q0.4 → جلاند #9 (طرف 22)', liveText: d.qs[4] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[4], rungRefs: ['011'] },
-    { id: 'q05', address: 'Q0.5', symbol: 'R3_RIGHT', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R3 لمبة البرج اليمين 2H6 ولمبات 9H6', wireRef: 'شيت 2 و 5: Q0.5 (2L) → ملف R3 → يقطع 024V على سلك 23', liveText: d.qs[5] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[5], rungRefs: ['012'] },
-    { id: 'q06', address: 'Q0.6', symbol: 'R4_LEFT', dataType: 'Bool', category: 'Q', nameAr: 'ريلاي R4 لمبة البرج الشمال 2H7 ولمبات 8H6', wireRef: 'شيت 2 و 5: Q0.6 (2L) → ملف R4 → يقطع 024V على سلك 24', liveText: d.qs[6] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[6], rungRefs: ['012'] },
-    { id: 'q07', address: 'Q0.7', symbol: 'BELL_5H7', dataType: 'Bool', category: 'Q', nameAr: 'جرس البرج 5H7 (مباشر بدون ريليه — 3 ثواني)', wireRef: 'شيت 5: Q0.7 (2L) → X1.Q0.7 → جلاند #9 (طرف 21)', liveText: d.qs[7] ? 'ON (رنين)' : 'OFF', isTrue: d.qs[7], rungRefs: ['013'] },
+    { id: 'q00', address: 'Q0.0', symbol: 'R1_PC_RUN', dataType: 'Bool', category: 'Q', nameAr: 'ريليه R1 تشغيل الكمبيوتر', wireRef: 'Q0.0 (1L) → ملف R1 → بريزة SK-1', liveText: d.qs[0] ? 'ON (24V)' : 'OFF (0V)', isTrue: d.qs[0], rungRefs: ['01'] },
+    { id: 'q01', address: 'Q0.1', symbol: 'R2_V20_RUN', dataType: 'Bool', category: 'Q', nameAr: 'ريليه R2 أمر تشغيل الإنفرتر', wireRef: 'Q0.1 (1L) → ملف R2 → أطراف (8↔13) V20', liveText: d.qs[1] ? 'ON (24V)' : 'OFF (0V)', isTrue: d.qs[1], rungRefs: ['06', '12', '16'] },
+    { id: 'q02', address: 'Q0.2', symbol: 'LAMP_RED', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الحمراء 5H3', wireRef: 'Q0.2 (1L) → X1.Q0.2 → طرف 19', liveText: d.qs[2] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[2], rungRefs: ['11'] },
+    { id: 'q03', address: 'Q0.3', symbol: 'LAMP_GRN', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الخضراء 5H4.1', wireRef: 'Q0.3 (1L) → X1.Q0.3 → طرف 20', liveText: d.qs[3] ? 'ON (ثابت)' : 'OFF', isTrue: d.qs[3], rungRefs: ['12'] },
+    { id: 'q04', address: 'Q0.4', symbol: 'LAMP_YEL', dataType: 'Bool', category: 'Q', nameAr: 'لمبة البرج الصفراء 5H4.2', wireRef: 'Q0.4 (1L) → X1.Q0.4 → طرف 22', liveText: d.qs[4] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[4], rungRefs: ['13'] },
+    { id: 'q05', address: 'Q0.5', symbol: 'R3_RIGHT', dataType: 'Bool', category: 'Q', nameAr: 'ريليه R3 لمبات الجنب اليمين', wireRef: 'Q0.5 (2L) → ملف R3 → طرف 23', liveText: d.qs[5] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[5], rungRefs: ['14'] },
+    { id: 'q06', address: 'Q0.6', symbol: 'R4_LEFT', dataType: 'Bool', category: 'Q', nameAr: 'ريليه R4 لمبات الجنب الشمال', wireRef: 'Q0.6 (2L) → ملف R4 → طرف 24', liveText: d.qs[6] ? 'ON (فلاش)' : 'OFF', isTrue: d.qs[6], rungRefs: ['15'] },
+    { id: 'q07', address: 'Q0.7', symbol: 'BELL_5H7', dataType: 'Bool', category: 'Q', nameAr: 'جرس البرج 5H7 (3 ثواني)', wireRef: 'Q0.7 (2L) → X1.Q0.7 → طرف 21', liveText: d.qs[7] ? 'ON (رنين)' : 'OFF', isTrue: d.qs[7], rungRefs: ['16'] },
 
     // Analog Output (AQ)
-    { id: 'qw80', address: 'QW80', symbol: 'SB1232_AQ0_SPD', dataType: 'Int', category: 'AQ', nameAr: 'خرج تناظري 0–10V عبر كارت الإشارة SB 1232 AQ', wireRef: 'شيت 1 و 5: كارت SB 1232 AQ روزتة X19 (سلك 2 → AI1، سلك 5 → 0V)', liveText: `${d.aqRaw} (${d.aqVolts.toFixed(2)}V · ${s.iv.hz.toFixed(1)}Hz)`, isTrue: d.aqVolts > 0, rungRefs: ['007'] },
+    { id: 'qw80', address: 'QW80', symbol: 'SB1232_AQ0', dataType: 'Int', category: 'AQ', nameAr: 'خرج تناظري 0–10V عبر SB 1232 AQ', wireRef: 'SB 1232 AQ X19 (سلك 2 → AI1، سلك 5 → 0V)', liveText: `${d.aqRaw} (${d.aqVolts.toFixed(2)}V · ${s.iv.hz.toFixed(1)}Hz)`, isTrue: d.aqVolts > 0, rungRefs: ['07'] },
 
     // Memory & DB
-    { id: 'm12', address: 'M1.2', symbol: 'AlwaysTRUE', dataType: 'Bool', category: 'M_DB', nameAr: 'حالة تشغيل المعالج (System Memory MB1)', wireRef: 'System Memory Byte MB1 داخل CPU 1215C', liveText: d.plcRun ? 'TRUE' : 'FALSE', isTrue: d.plcRun, rungRefs: ['001', '009'] },
-    { id: 'm05', address: 'M0.5', symbol: 'Clock_1Hz', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الساعة 1Hz (Clock Memory MB0)', wireRef: 'Clock Memory Byte MB0 داخل CPU 1215C (500ms)', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['010'] },
-    { id: 'm105', address: 'M10.5', symbol: 'BLINK_1HZ', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الفلاش الموحدة 1Hz (ناتج M0.5)', wireRef: 'داخلي — ناتج Network 010', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['010', '011', '012'] },
-    { id: 'm100', address: 'M10.0', symbol: 'EMG_ACTIVE', dataType: 'Bool', category: 'M_DB', nameAr: 'تجميع الطوارئ والأمان والحرارة (NC I0.0 / I0.1 / I0.5 / I1.0)', wireRef: 'داخلي — ناتج Network 002', liveText: d.plcRun && emgPlc ? 'TRUE' : 'FALSE', isTrue: d.plcRun && emgPlc, rungRefs: ['002', '011'] },
-    { id: 'm101', address: 'M10.1', symbol: 'HELP_ANY', dataType: 'Bool', category: 'M_DB', nameAr: 'وجود طلب مساعدة HELP نشط', wireRef: 'داخلي — ناتج Network 003', liveText: d.plcRun && helpAny ? 'TRUE' : 'FALSE', isTrue: d.plcRun && helpAny, rungRefs: ['003', '004'] },
-    { id: 'm102', address: 'M10.2', symbol: 'HELP_STOP', dataType: 'Bool', category: 'M_DB', nameAr: 'إيقاف بسبب استمرار HELP لمدة 5 ثواني', wireRef: 'داخلي — خرج T1 (Network 004)', liveText: d.plcRun && d.hs ? 'TRUE' : 'FALSE', isTrue: d.plcRun && d.hs, rungRefs: ['004', '005'] },
-    { id: 'm103', address: 'M10.3', symbol: 'RUN_INHIBIT', dataType: 'Bool', category: 'M_DB', nameAr: 'مانع التشغيل المجمّع (حرارة / STOP / HELP)', wireRef: 'داخلي — ناتج Network 005', liveText: d.plcRun && runInhibit ? 'TRUE (مانع)' : 'FALSE', isTrue: d.plcRun && runInhibit, rungRefs: ['005', '006'] },
-    { id: 'db1act', address: 'DB1.DBW0', symbol: 'DB1.Actual', dataType: 'Int', category: 'M_DB', nameAr: 'عدد الإنتاج الفعلي (Actual)', wireRef: 'مشترك مع شاشة KTP400 عبر PROFINET', liveText: `${s.count}`, isTrue: s.count > 0, rungRefs: ['008', '009'] },
-    { id: 'db1tgt', address: 'DB1.DBW2', symbol: 'DB1.Target', dataType: 'Int', category: 'M_DB', nameAr: 'التارجت اليومي المطلوب (Target)', wireRef: 'يُكتب من شاشة KTP400 (02_Target)', liveText: `${s.tgt}`, isTrue: true, rungRefs: ['008', '009'] },
-    { id: 'db1dif', address: 'DB1.DBW4', symbol: 'DB1.Difference', dataType: 'Int', category: 'M_DB', nameAr: 'الفرق عن التارجت (Actual − Target)', wireRef: 'يُعرض على شاشة KTP400 (02_Target)', liveText: diff >= 0 ? `+${diff}` : `${diff}`, isTrue: diff >= 0, rungRefs: ['009'] },
-    { id: 'db1spd', address: 'DB1.DBD6', symbol: 'DB1.Task_Time', dataType: 'Real', category: 'M_DB', nameAr: 'زمن الدورة Task time (0.50–5.00 MIN · عكسي مع السرعة)', wireRef: 'يُكتب من شاشة KTP400 (04_TaskTime_Settings)', liveText: `${taskTimeFromSpeed(s.spd).toFixed(2)} MIN`, isTrue: s.spd > 0, rungRefs: ['007'] },
+    { id: 'm12', address: 'M1.2', symbol: 'AlwaysTRUE', dataType: 'Bool', category: 'M_DB', nameAr: 'بيت تشغيل المعالج دائماً', wireRef: 'System Memory MB1', liveText: d.plcRun ? 'TRUE' : 'FALSE', isTrue: d.plcRun, rungRefs: ['01', '07', '09', '17'] },
+    { id: 'm05', address: 'M0.5', symbol: 'Clock_1Hz', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الساعة 1Hz', wireRef: 'Clock Memory MB0', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['10'] },
+    { id: 'm105', address: 'M10.5', symbol: 'BLINK_1HZ', dataType: 'Bool', category: 'M_DB', nameAr: 'نبضة الفلاش الموحدة 1Hz', wireRef: 'ناتج Network 10', liveText: d.plcRun && pulse ? 'HIGH' : 'LOW', isTrue: d.plcRun && pulse, rungRefs: ['10', '11', '13', '14', '15'] },
+    { id: 'm100', address: 'M10.0', symbol: 'EMG_ACTIVE', dataType: 'Bool', category: 'M_DB', nameAr: 'تجميع الطوارئ والأمان والحرارة', wireRef: 'ناتج Network 02', liveText: d.plcRun && emgPlc ? 'TRUE' : 'FALSE', isTrue: d.plcRun && emgPlc, rungRefs: ['02', '11', '13'] },
+    { id: 'm101', address: 'M10.1', symbol: 'HELP_ANY', dataType: 'Bool', category: 'M_DB', nameAr: 'وجود طلب مساعدة HELP نشط', wireRef: 'ناتج Network 03', liveText: d.plcRun && helpAny ? 'TRUE' : 'FALSE', isTrue: d.plcRun && helpAny, rungRefs: ['03', '04', '12'] },
+    { id: 'm102', address: 'M10.2', symbol: 'HELP_STOP', dataType: 'Bool', category: 'M_DB', nameAr: 'إيقاف بسبب استمرار HELP 5 ثواني', wireRef: 'ناتج Network 04', liveText: d.plcRun && d.hs ? 'TRUE' : 'FALSE', isTrue: d.plcRun && d.hs, rungRefs: ['04', '05'] },
+    { id: 'm103', address: 'M10.3', symbol: 'RUN_INHIBIT', dataType: 'Bool', category: 'M_DB', nameAr: 'مانع التشغيل المجمّع', wireRef: 'ناتج Network 05', liveText: d.plcRun && runInhibit ? 'TRUE' : 'FALSE', isTrue: d.plcRun && runInhibit, rungRefs: ['05', '06'] },
+    { id: 'db1act', address: 'DB1.DBW0', symbol: 'DB1.Actual', dataType: 'Int', category: 'M_DB', nameAr: 'عدد الإنتاج الفعلي', wireRef: 'مشترك مع KTP400', liveText: `${s.count}`, isTrue: s.count > 0, rungRefs: ['08', '09'] },
+    { id: 'db1tgt', address: 'DB1.DBW2', symbol: 'DB1.Target', dataType: 'Int', category: 'M_DB', nameAr: 'التارجت اليومي المطلوب', wireRef: 'من KTP400', liveText: `${s.tgt}`, isTrue: true, rungRefs: ['09'] },
+    { id: 'db1dif', address: 'DB1.DBW4', symbol: 'DB1.Difference', dataType: 'Int', category: 'M_DB', nameAr: 'الفرق عن التارجت', wireRef: 'يُعرض على KTP400', liveText: diff > 0 ? `+${diff}` : `${diff}`, isTrue: diff >= 0, rungRefs: ['09'] },
+    { id: 'db1spd', address: 'DB1.DBD6', symbol: 'DB1.Task_Time', dataType: 'Real', category: 'M_DB', nameAr: 'زمن اللفة (0.50–5.00 دقيقة)', wireRef: 'من KTP400', liveText: `${taskTimeFromSpeed(s.spd).toFixed(2)} MIN`, isTrue: s.spd > 0, rungRefs: ['07'] },
 
     // Timers & Counters
-    { id: 't1', address: 'T1 (TON)', symbol: 'TON_HELP_5S', dataType: 'Time', category: 'TC', nameAr: 'تايمر تأخير إيقاف HELP (5.0 ثواني)', wireRef: 'IEC_TIMER داخل OB1 Network 004', liveText: `${Math.min(5, (s.hlp || 0) / 1000).toFixed(1)}s / 5.0s`, isTrue: d.hs, rungRefs: ['004'] },
-    { id: 't2', address: 'T2 (TP)', symbol: 'TP_BELL_3S', dataType: 'Time', category: 'TC', nameAr: 'تايمر نبضة جرس التنبيه (3.0 ثواني)', wireRef: 'IEC_TIMER داخل OB1 Network 013', liveText: s.bell > 0 ? `${Math.max(0, (3000 - s.bell) / 1000).toFixed(1)}s / 3.0s` : '0.0s / 3.0s', isTrue: d.qs[7], rungRefs: ['013'] },
-    { id: 'c1', address: 'C1 (CTU)', symbol: 'PROD_COUNTER', dataType: 'Int', category: 'TC', nameAr: 'عدّاد الإنتاج الصاعد', wireRef: 'IEC_COUNTER داخل OB1 Network 008', liveText: `CV=${s.count} / PV=${s.tgt}`, isTrue: s.count >= s.tgt, rungRefs: ['008'] },
+    { id: 't1', address: 'T1 (TON)', symbol: 'T1_HELP', dataType: 'Time', category: 'TC', nameAr: 'تايمر مهلة HELP (5 ثواني)', wireRef: 'OB1 Network 04', liveText: `${Math.min(5, (s.hlp || 0) / 1000).toFixed(1)}s / 5.0s`, isTrue: d.hs, rungRefs: ['04'] },
+    { id: 't2', address: 'T2 (TP)', symbol: 'T2_BELL', dataType: 'Time', category: 'TC', nameAr: 'تايمر نبضة الجرس (3 ثواني)', wireRef: 'OB1 Network 16', liveText: s.bell > 0 ? `${Math.max(0, (3000 - s.bell) / 1000).toFixed(1)}s / 3.0s` : '0.0s / 3.0s', isTrue: d.qs[7], rungRefs: ['16'] },
+    { id: 'c1', address: 'C1 (CTU)', symbol: 'C1_PROD', dataType: 'Int', category: 'TC', nameAr: 'عدّاد الإنتاج الصاعد (Retain)', wireRef: 'OB1 Network 08', liveText: `CV=${s.count} (Retain · PV=32767)`, isTrue: s.count > 0, rungRefs: ['08'] },
   ];
 }
 
 export function buildHmiTagTable(s: SimState, d: DerivedState): HmiTagEntry[] {
-  const linked = d.hmiLink && d.plcLink && d.plcRun;
+  const linked = d.hmiLink && d.plcLink && d.plcPow;
   const diff = s.count - s.tgt;
   const taskMin = taskTimeFromSpeed(s.spd).toFixed(2);
   const statusText = !linked
     ? 'NO PLC'
-    : d.esl || d.esr || s.es || d.lim
-      ? 'EMERGENCY STOP'
-      : d.hs
-        ? 'HELP STOP (5s)'
-        : d.help
-          ? `HELP (${d.cd}s)`
-          : d.run
-            ? 'RUNNING'
-            : 'STANDBY';
+    : !d.plcRun
+      ? 'PLC STOP'
+      : d.esl || d.esr || s.es || d.lim
+        ? 'EMERGENCY STOP'
+        : d.hs
+          ? 'HELP STOP (5s)'
+          : d.help
+            ? `HELP (${d.cd}s)`
+            : d.run
+              ? 'RUNNING'
+              : 'STANDBY';
 
   return [
     {
@@ -1532,7 +1662,7 @@ export function buildHmiTagTable(s: SimState, d: DerivedState): HmiTagEntry[] {
     {
       id: 'hmi-target',
       hmiName: 'Target',
-      plcAddress: 'DB1.DBW2 (C1.PV)',
+      plcAddress: 'DB1.DBW2 (DB1.Target)',
       dataType: 'Int',
       direction: 'ثنائي الاتجاه',
       screens: ['tgt', 'settings'],
@@ -1548,7 +1678,7 @@ export function buildHmiTagTable(s: SimState, d: DerivedState): HmiTagEntry[] {
       direction: 'PLC → HMI',
       screens: ['tgt'],
       descriptionAr: 'الفرق الفوري بين الإنتاج الفعلي والتارجت (Actul − Target)',
-      liveValue: linked ? (diff >= 0 ? `+${diff}` : `${diff}`) : '####',
+      liveValue: linked ? (diff > 0 ? `+${diff}` : `${diff}`) : '####',
       linked,
     },
     {
@@ -1570,8 +1700,8 @@ export function buildHmiTagTable(s: SimState, d: DerivedState): HmiTagEntry[] {
       direction: 'HMI → PLC',
       screens: ['settings'],
       descriptionAr: 'نبضة تصفير عدّاد الإنتاج وأزمنة توقف الستيشنات الـ 16',
-      liveValue: 'PULSE BTN',
-      linked,
+      liveValue: !linked ? 'NO PLC' : d.plcRun ? 'PULSE BTN' : 'PLC STOP',
+      linked: linked && d.plcRun,
     },
     {
       id: 'hmi-status',
@@ -1589,9 +1719,9 @@ export function buildHmiTagTable(s: SimState, d: DerivedState): HmiTagEntry[] {
       hmiName: 'Admin_Login',
       plcAddress: 'Local Internal Tag',
       dataType: 'Bool',
-      direction: 'HMI → PLC',
-      screens: ['login', 'settings'],
-      descriptionAr: 'صلاحية دخول المشرف Admin داخل شاشة KTP400 (كلمة السر 1234)',
+      direction: 'داخلي بالشاشة',
+      screens: ['login'],
+      descriptionAr: 'دخول الصيانة والهندسية (Admin) لتعديل الإعدادات الداخلية داخل شاشة KTP400 (كلمة السر 1234)',
       liveValue: s.adm ? 'UNLOCKED' : 'LOCKED',
       linked: true,
     },
